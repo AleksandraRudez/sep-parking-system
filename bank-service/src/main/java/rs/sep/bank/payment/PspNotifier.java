@@ -38,10 +38,15 @@ public class PspNotifier {
     }
 
     public void notifyOutcome(PaymentSession session) {
+        notifyOutcome(session, "CARD");
+    }
+
+    public void notifyOutcome(PaymentSession session, String method) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("paymentId", session.getId().toString());
         payload.put("merchantId", session.getMerchant().getMerchantId());
         payload.put("stan", session.getStan());
+        payload.put("method", method);
         payload.put("status", session.getStatus().name());
         payload.put("globalTransactionId", session.getGlobalTransactionId());
         payload.put("acquirerTimestamp", session.getAcquirerTimestamp() == null ? null

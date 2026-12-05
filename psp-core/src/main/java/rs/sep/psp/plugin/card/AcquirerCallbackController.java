@@ -8,12 +8,14 @@ import org.springframework.web.bind.annotation.*;
 import rs.sep.psp.common.HmacSigner;
 import rs.sep.psp.payment.PaymentService;
 import rs.sep.psp.plugin.PaymentOutcome;
+import rs.sep.psp.plugin.qr.QrPaymentPlugin;
 
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 
-/** Banka asinhrono javlja ishod placanja karticom (korak 6 u specifikaciji). */
+/** Banka asinhrono javlja ishod placanja (korak 6 u specifikaciji). */
 @RestController
 @RequestMapping("/api/acquirer")
 public class AcquirerCallbackController {
@@ -43,16 +45,21 @@ public class AcquirerCallbackController {
             return ResponseEntity.status(401).build();
         }
         Callback callback = objectMapper.readValue(body, Callback.class);
+        String method = callback.method() == null ? CardPaymentPlugin.CODE
+                : callback.method().toUpperCase(Locale.ROOT);
+        if (!method.equals(CardPaymentPlugin.CODE) && !method.equals(QrPaymentPlugin.CODE)) {
+            return ResponseEntity.badRequest().build();
+        }
         var outcome = CardPaymentPlugin.toOutcome(callback.status());
         if (outcome.isEmpty()) {
             return ResponseEntity.badRequest().build();
         }
-        paymentService.complete(CardPaymentPlugin.CODE, callback.paymentId(), callback.stan(),
+        paymentService.complete(method, callback.paymentId(), callback.stan(),
                 new PaymentOutcome(outcome.get(), callback.globalTransactionId(), callback.acquirerTimestamp()));
         return ResponseEntity.ok().build();
     }
 
-    record Callback(String paymentId, String merchantId, String stan, String status,
+    record Callback(String paymentId, String merchantId, String stan, String method, String status,
                     String globalTransactionId, Instant acquirerTimestamp) {
     }
 }

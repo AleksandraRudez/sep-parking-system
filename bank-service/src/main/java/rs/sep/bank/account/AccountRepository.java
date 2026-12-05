@@ -5,8 +5,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 public interface AccountRepository extends JpaRepository<Account, Long> {
+
+    Optional<Account> findByAccountNumber(String accountNumber);
 
     /**
      * Rezervise sredstva jednim atomskim upitom: uspeva samo ako ima dovoljno raspolozivog novca.
@@ -22,4 +25,16 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
              where a.id = :id and a.availableBalance >= :amount
             """)
     int reserve(Long id, BigDecimal amount);
+
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update Account a
+               set a.availableBalance = a.availableBalance - :amount
+             where a.id = :id and a.availableBalance >= :amount
+            """)
+    int debit(Long id, BigDecimal amount);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update Account a set a.availableBalance = a.availableBalance + :amount where a.id = :id")
+    int credit(Long id, BigDecimal amount);
 }
