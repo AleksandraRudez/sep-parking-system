@@ -5,7 +5,9 @@ import rs.sep.bank.account.Account;
 import rs.sep.bank.merchant.AcquirerMerchant;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 
 /** Forma za placanje (PAYMENT_ID / PAYMENT_URL), vezana za tacno jednu transakciju PSP-a. */
@@ -28,6 +30,9 @@ public class PaymentSession {
 
     @Column(nullable = false)
     private String stan;
+
+    @Column(nullable = false, unique = true, length = 18)
+    private String qrReference;
 
     @Column(nullable = false)
     private Instant pspTimestamp;
@@ -62,6 +67,8 @@ public class PaymentSession {
     public PaymentSession(AcquirerMerchant merchant, BigDecimal amount, String currency, String stan,
                           Instant pspTimestamp, Instant now, Instant expiresAt) {
         this.id = UUID.randomUUID();
+        this.qrReference = String.format(Locale.ROOT, "%018d",
+                new BigInteger(this.id.toString().replace("-", ""), 16).mod(BigInteger.TEN.pow(18)).longValue());
         this.merchant = merchant;
         this.amount = amount;
         this.currency = currency;
@@ -81,6 +88,16 @@ public class PaymentSession {
                         String globalTransactionId, Instant now) {
         this.payerAccount = payer;
         this.cardLast4 = cardLast4;
+        this.debitedAmount = debitedAmount;
+        this.debitedCurrency = debitedCurrency;
+        this.globalTransactionId = globalTransactionId;
+        this.acquirerTimestamp = now;
+        finish(PaymentSessionStatus.SUCCESS, now);
+    }
+
+    public void approveQr(Account payer, BigDecimal debitedAmount, String debitedCurrency,
+                          String globalTransactionId, Instant now) {
+        this.payerAccount = payer;
         this.debitedAmount = debitedAmount;
         this.debitedCurrency = debitedCurrency;
         this.globalTransactionId = globalTransactionId;
@@ -115,6 +132,7 @@ public class PaymentSession {
     public BigDecimal getAmount() { return amount; }
     public String getCurrency() { return currency; }
     public String getStan() { return stan; }
+    public String getQrReference() { return qrReference; }
     public Instant getPspTimestamp() { return pspTimestamp; }
     public PaymentSessionStatus getStatus() { return status; }
     public Instant getExpiresAt() { return expiresAt; }

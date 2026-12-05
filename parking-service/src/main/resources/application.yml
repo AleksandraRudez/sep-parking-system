@@ -1,0 +1,25 @@
+server:
+  port: 8071
+
+spring:
+  application:
+    name: parking-service
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/parking}
+    username: ${DB_USERNAME:sep}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+parking:
+  public-url: http://localhost:8071
+  psp:
+    base-url: ${PSP_BASE_URL:http://localhost:8081}
+    merchant-id: ${PSP_MERCHANT_ID:}
+    api-key: ${PSP_API_KEY:}

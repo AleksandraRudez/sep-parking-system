@@ -14,6 +14,22 @@ public interface PaymentSessionRepository extends JpaRepository<PaymentSession, 
     Optional<PaymentSession> findWithMerchant(UUID id);
 
     @Query("""
+            select s from PaymentSession s
+              join fetch s.merchant m
+              join fetch m.account
+             where s.id = :id
+            """)
+    Optional<PaymentSession> findWithMerchantAndAccount(UUID id);
+
+    @Query("""
+            select s from PaymentSession s
+              join fetch s.merchant m
+              join fetch m.account
+             where s.qrReference = :qrReference
+            """)
+    Optional<PaymentSession> findWithMerchantAndAccountByQrReference(String qrReference);
+
+    @Query("""
             select s from PaymentSession s join fetch s.merchant m
              where m.merchantId = :merchantId and s.stan = :stan and s.pspTimestamp = :pspTimestamp
             """)

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="sr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Registracija | Parking</title>
+    <link rel="stylesheet" th:href="@{/assets/parking.css}">
+</head>
+<body>
+<main class="auth-card">
+    <a class="brand" th:href="@{/}">Parking servis</a>
+    <h1>Novi nalog</h1>
+    <p class="notice error" th:if="${error}" th:text="${error}"></p>
+    <form method="post" th:action="@{/register}" class="stack">
+        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+        <label>Email adresa
+            <input name="email" type="email" autocomplete="email" maxlength="254" required th:value="${email}">
+        </label>
+        <label>Lozinka (najmanje 10 karaktera)
+            <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required>
+        </label>
+        <label>Ponovite lozinku
+            <input name="confirmPassword" type="password" autocomplete="new-password" minlength="10" maxlength="72"
+                   required>
+        </label>
+        <button type="submit">Napravi nalog</button>
+    </form>
+    <p class="muted">Već imate nalog? <a th:href="@{/login}">Prijavite se</a></p>
+</main>
+</body>
+</html>

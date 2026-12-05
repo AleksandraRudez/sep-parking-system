@@ -31,6 +31,16 @@ public class AcquirerClient {
     /** Zahtev za dobijanje PAYMENT_URL i PAYMENT_ID (tabela 2 u specifikaciji). */
     public CreatePaymentResponse createPayment(String merchantId, BigDecimal amount, String currency,
                                                String stan, Instant pspTimestamp) {
+        return createPayment("/api/acquirer/payments", merchantId, amount, currency, stan, pspTimestamp);
+    }
+
+    public CreatePaymentResponse createQrPayment(String merchantId, BigDecimal amount, String currency,
+                                                 String stan, Instant pspTimestamp) {
+        return createPayment("/api/acquirer/payments/qr", merchantId, amount, currency, stan, pspTimestamp);
+    }
+
+    private CreatePaymentResponse createPayment(String path, String merchantId, BigDecimal amount, String currency,
+                                                String stan, Instant pspTimestamp) {
         String body = toJson(Map.of(
                 "merchantId", merchantId,
                 "amount", amount,
@@ -39,7 +49,7 @@ public class AcquirerClient {
                 "pspTimestamp", pspTimestamp.toString()));
         String timestamp = String.valueOf(clock.instant().getEpochSecond());
         return restClient.post()
-                .uri("/api/acquirer/payments")
+                .uri(path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header(HmacSigner.TIMESTAMP_HEADER, timestamp)
                 .header(HmacSigner.SIGNATURE_HEADER, signer.sign(timestamp, body))

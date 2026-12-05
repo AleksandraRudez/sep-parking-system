@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="sr" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IPS QR plaćanje</title>
+  <link rel="stylesheet" th:href="@{/pay/assets/bank.css}">
+</head>
+<body>
+<main class="card">
+  <div class="bank-header">
+    <span class="bank-name">Acquirer Banka</span>
+    <span class="bank-secure">IPS QR plaćanje</span>
+  </div>
+  <div class="content">
+    <div class="summary">
+      <div class="row"><span class="label">Prodavac</span><span th:text="${qr.merchantName}">Parking Servis</span></div>
+      <div class="row"><span class="label">Primalac</span><span th:text="${qr.recipientName}">Parking Servis</span></div>
+      <div class="row"><span class="label">Iznos za plaćanje</span>
+        <span class="amount" th:text="${#numbers.formatDecimal(qr.amountRsd, 1, 'POINT', 2, 'COMMA')} + ' RSD'">200,00 RSD</span>
+      </div>
+    </div>
+    <div class="qr-code">
+      <img th:src="${qr.imageDataUri}" alt="NBS IPS QR kod za plaćanje">
+    </div>
+    <p class="note">U aplikaciji za mobilno bankarstvo izaberite IPS skeniraj, skenirajte kod i potvrdite plaćanje.</p>
+    <p id="qr-status-text" class="note" role="status">Čekamo potvrdu plaćanja...</p>
+    <a class="mobile-app-link" th:href="${qr.mobileAppUrl}" target="_blank" rel="noopener">Otvori demo mobilnu aplikaciju banke</a>
+    <details>
+      <summary>Prikaži tekst QR naloga</summary>
+      <textarea readonly th:text="${qr.payload}" aria-label="Tekst NBS IPS QR naloga"></textarea>
+    </details>
+    <p class="note">QR nalog važi do <time th:text="${#temporals.format(qr.expiresAt, 'HH:mm')}">12:00</time>.</p>
+  </div>
+</main>
+<script th:src="@{/pay/assets/qr-status.js}" th:attr="data-status-url=@{/pay/qr/{id}/status(id=${qr.paymentId})}"></script>
+</body>
+</html>

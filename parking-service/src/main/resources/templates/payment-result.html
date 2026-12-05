@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="sr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Rezultat plaćanja | Parking</title>
+    <link rel="stylesheet" th:href="@{/assets/parking.css}">
+</head>
+<body>
+<main class="auth-card">
+    <a class="brand" th:href="@{/}">Parking servis</a>
+    <h1>Rezultat plaćanja</h1>
+    <p class="notice error" th:if="${error}" th:text="${error}"></p>
+    <div th:if="${parkingSession}">
+        <p>Parking nalog: <strong th:text="${parkingSession.merchantOrderId}"></strong></p>
+        <p>Status: <strong th:text="${parkingSession.status.displayName}"></strong></p>
+        <p th:if="${parkingSession.status.name() == 'ACTIVE'}">
+            Parking sesija je aktivna do
+            <strong th:text="${parkingSession.expiresAt}"></strong>.
+        </p>
+        <p class="muted" th:if="${parkingSession.status.name() == 'WAITING_FOR_PAYMENT'}">
+            Čeka se potvrda plaćanja. Sesija nije aktivna dok PSP ne potvrdi uplatu.
+        </p>
+        <p class="notice error" th:if="${parkingSession.status.name() == 'PAYMENT_FAILED'}">
+            Plaćanje nije uspelo; parking sesija nije aktivirana.
+        </p>
+        <p class="muted" th:if="${parkingSession.status.name() == 'EXPIRED'}">Parking sesija je istekla.</p>
+    </div>
+    <a class="button link-button" th:href="@{/}">Nazad na parking</a>
+</main>
+</body>
+</html>

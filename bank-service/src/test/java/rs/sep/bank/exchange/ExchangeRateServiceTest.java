@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ExchangeRateServiceTest {
 
-    private final ExchangeRateService service = new ExchangeRateService(new BankProperties(null, null, null, null,
+    private final ExchangeRateService service = new ExchangeRateService(new BankProperties(null, null, null, null, null,
             Map.of("RSD", BigDecimal.ONE, "EUR", new BigDecimal("117.20"), "USD", new BigDecimal("108.50"))));
 
     @Test
