@@ -17,7 +17,7 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
      *
      * @return 1 ako je rezervacija uspela, 0 ako nema dovoljno sredstava
      */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying(flushAutomatically = true)
     @Query("""
             update Account a
                set a.availableBalance = a.availableBalance - :amount,
