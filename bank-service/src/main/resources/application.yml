@@ -23,6 +23,7 @@ spring:
 
 bank:
   public-url: http://localhost:8090
+  mobile-app-url: http://localhost:5174
   # Koliko dugo vazi forma za placanje (PAYMENT_URL)
   payment-url-ttl: 15m
   # Kljuc za HMAC PAN-a i CVV-a u bazi
@@ -32,6 +33,7 @@ bank:
     callback-url: http://localhost:8081/api/acquirer/callback
     # PSP stranica na koju se kupac vraca posle placanja
     return-url: http://localhost:8081/checkout/return/card
+    qr-return-url: http://localhost:8081/checkout/return/qr
   # Kurs banke: koliko RSD vredi jedna jedinica valute
   exchange-rates:
     RSD: 1

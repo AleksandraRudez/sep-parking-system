@@ -35,14 +35,16 @@ public class AcquirerApiController {
     private static final Logger log = LoggerFactory.getLogger(AcquirerApiController.class);
 
     private final PaymentSessionService service;
+    private final QrPaymentService qrPayments;
     private final HmacSigner signer;
     private final ObjectMapper objectMapper;
     private final Validator validator;
     private final Clock clock;
 
-    public AcquirerApiController(PaymentSessionService service, BankProperties props, ObjectMapper objectMapper,
+    public AcquirerApiController(PaymentSessionService service, QrPaymentService qrPayments, BankProperties props, ObjectMapper objectMapper,
                                  Validator validator, Clock clock) {
         this.service = service;
+        this.qrPayments = qrPayments;
         this.signer = new HmacSigner(props.psp().hmacSecret());
         this.objectMapper = objectMapper;
         this.validator = validator;
@@ -58,6 +60,17 @@ public class AcquirerApiController {
         PaymentSession session = service.create(req.merchantId(), req.amount(), req.currency(), req.stan(),
                 req.pspTimestamp());
         return new CreatePaymentResponse(session.getId().toString(), service.paymentUrl(session));
+    }
+
+    @PostMapping("/qr")
+    public CreatePaymentResponse createQr(@RequestBody String body,
+                                          @RequestHeader(value = HmacSigner.TIMESTAMP_HEADER, required = false) String timestamp,
+                                          @RequestHeader(value = HmacSigner.SIGNATURE_HEADER, required = false) String signature)
+            throws IOException {
+        CreatePaymentRequest req = verifiedBody(body, timestamp, signature, CreatePaymentRequest.class);
+        PaymentSession session = service.create(req.merchantId(), req.amount(), req.currency(), req.stan(),
+                req.pspTimestamp());
+        return new CreatePaymentResponse(session.getId().toString(), qrPayments.paymentUrl(session));
     }
 
     @PostMapping("/status")

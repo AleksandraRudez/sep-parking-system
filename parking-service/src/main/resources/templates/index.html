@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="sr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Parking servis</title>
+    <link rel="stylesheet" th:href="@{/assets/parking.css}">
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" th:href="@{/}">Parking servis</a>
+    <div class="user-menu">
+        <span th:text="${email}"></span>
+        <form method="post" th:action="@{/logout}">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+            <button class="button secondary" type="submit">Odjava</button>
+        </form>
+    </div>
+</header>
+<main class="page">
+    <h1>Upravljanje parkingom</h1>
+    <p class="muted">Izaberite zonu, vozilo i trajanje. Parking se aktivira tek nakon potvrde uplate od PSP-a.</p>
+    <p class="notice error" th:if="${error}" th:text="${error}"></p>
+    <p class="notice success" th:if="${message}" th:text="${message}"></p>
+
+    <section class="panel">
+        <h2>Dostupne parking zone</h2>
+        <div class="zone-grid">
+            <article class="zone" th:each="zone : ${zones}">
+                <h3 th:text="${zone.name}"></h3>
+                <p><strong th:text="${zone.hourlyRate}"></strong> RSD / sat</p>
+                <p class="muted">Najduže trajanje: <span th:text="${zone.maxDurationMinutes}"></span> min</p>
+                <p class="muted">Oznaka zone: <span th:text="${zone.code}"></span></p>
+            </article>
+        </div>
+    </section>
+
+    <section class="columns">
+        <article class="panel">
+            <h2>Moja vozila</h2>
+            <p class="muted" th:if="${#lists.isEmpty(vehicles)}">Dodajte registarsku oznaku da biste započeli parking.</p>
+            <ul class="plain-list" th:if="${!#lists.isEmpty(vehicles)}">
+                <li th:each="vehicle : ${vehicles}" th:text="${vehicle.licensePlate}"></li>
+            </ul>
+            <form method="post" th:action="@{/vehicles}" class="inline-form">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                <label for="licensePlate">Registarska oznaka</label>
+                <input id="licensePlate" name="licensePlate" maxlength="12" placeholder="BG123AB" required>
+                <button type="submit">Dodaj vozilo</button>
+            </form>
+        </article>
+
+        <article class="panel">
+            <h2>Započni parking</h2>
+            <p class="muted" th:if="${#lists.isEmpty(vehicles)}">Prvo dodajte vozilo.</p>
+            <form id="startParkingForm" method="post" th:action="@{/parking-sessions}" class="stack"
+                  th:if="${!#lists.isEmpty(vehicles) and !#lists.isEmpty(zones)}">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                <label for="vehicleId">Vozilo</label>
+                <select id="vehicleId" name="vehicleId" required>
+                    <option th:each="vehicle : ${vehicles}" th:value="${vehicle.id}"
+                            th:text="${vehicle.licensePlate}"></option>
+                </select>
+                <label for="zoneCode">Parking zona</label>
+                <select id="zoneCode" name="zoneCode" required>
+                    <option th:each="zone : ${zones}" th:value="${zone.code}"
+                            th:attr="data-max-duration=${zone.maxDurationMinutes}"
+                            th:text="|${zone.name} — ${zone.hourlyRate} RSD/sat (max ${zone.maxDurationMinutes} min)|">
+                    </option>
+                </select>
+                <label for="durationMinutes">Trajanje (minuta)</label>
+                <input id="durationMinutes" name="durationMinutes" type="number" min="15" max="480" step="15"
+                       value="60" required>
+                <p id="priceEstimate" class="notice" role="status" aria-live="polite">
+                    Unesite trajanje da biste videli cenu pre plaćanja.
+                </p>
+                <button id="submitParking" type="submit" disabled>Nastavi na plaćanje</button>
+            </form>
+        </article>
+    </section>
+
+    <section class="panel">
+        <h2>Parking sesije</h2>
+        <p class="muted" th:if="${#lists.isEmpty(sessions)}">Još nemate parking sesija.</p>
+        <div class="table-wrap" th:if="${!#lists.isEmpty(sessions)}">
+            <table>
+                <thead>
+                <tr><th>Vozilo</th><th>Zona</th><th>Trajanje</th><th>Iznos</th><th>Status</th><th>Važi do</th><th></th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="parkingSession : ${sessions}">
+                    <td th:text="${parkingSession.vehicle.licensePlate}"></td>
+                    <td th:text="${parkingSession.zone.name}"></td>
+                    <td th:text="|${parkingSession.durationMinutes} min|"></td>
+                    <td th:text="|${parkingSession.amount} RSD|"></td>
+                    <td><span class="status" th:text="${parkingSession.status.displayName}"></span></td>
+                    <td th:text="${parkingSession.expiresAt != null ? parkingSession.expiresAt : '—'}"></td>
+                    <td>
+                        <form th:if="${parkingSession.status.name() == 'WAITING_FOR_PAYMENT'}" method="post"
+                              th:action="@{/parking-sessions/{id}/payment(id=${parkingSession.id})}">
+                            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                            <button class="button secondary" type="submit">Nastavi plaćanje</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+<script th:src="@{/assets/parking.js}" defer></script>
+</body>
+</html>

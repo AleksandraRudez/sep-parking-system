@@ -6,8 +6,11 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import rs.sep.bank.account.Account;
 import rs.sep.bank.account.AccountRepository;
+import rs.sep.bank.account.MobileUser;
+import rs.sep.bank.account.MobileUserRepository;
 import rs.sep.bank.card.Card;
 import rs.sep.bank.card.CardBrand;
 import rs.sep.bank.card.CardRepository;
@@ -31,21 +34,31 @@ public class DevDataSeeder implements ApplicationRunner {
     private final CardRepository cards;
     private final AcquirerMerchantRepository merchants;
     private final CardSecrets secrets;
+    private final MobileUserRepository mobileUsers;
+    private final PasswordEncoder passwordEncoder;
 
     public DevDataSeeder(AccountRepository accounts, CardRepository cards, AcquirerMerchantRepository merchants,
-                         CardSecrets secrets) {
+                         CardSecrets secrets, MobileUserRepository mobileUsers, PasswordEncoder passwordEncoder) {
         this.accounts = accounts;
         this.cards = cards;
         this.merchants = merchants;
         this.secrets = secrets;
+        this.mobileUsers = mobileUsers;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (cards.count() > 0) {
-            return;
+        if (cards.count() == 0) {
+            seedCardsAndMerchants();
         }
+        seedMobileUser("petar", "petar123", "265-0000000000001-11");
+        seedMobileUser("ana", "ana123", "265-0000000000002-22");
+        seedMobileUser("marko", "marko123", "265-0000000000003-33");
+    }
+
+    private void seedCardsAndMerchants() {
         card("4242424242424242", "Petar Petrovic", YearMonth.of(2029, 12), "123",
                 account("265-0000000000001-11", "Petar Petrovic", "100000.00"));
         card("5555555555554444", "Ana Anic", YearMonth.of(2028, 6), "456",
@@ -58,6 +71,15 @@ public class DevDataSeeder implements ApplicationRunner {
         merchants.save(new AcquirerMerchant("ACQ-1002", "Demo Shop d.o.o.",
                 account("265-0000000001002-55", "Demo Shop d.o.o.", "0.00")));
         log.info("Upisani test racuni, kartice i prodavci");
+    }
+
+    private void seedMobileUser(String username, String password, String accountNumber) {
+        if (mobileUsers.findByUsername(username).isPresent()) {
+            return;
+        }
+        Account account = accounts.findByAccountNumber(accountNumber)
+                .orElseThrow(() -> new IllegalStateException("Test racun za mobilno bankarstvo ne postoji"));
+        mobileUsers.save(new MobileUser(username, passwordEncoder.encode(password), account));
     }
 
     private Account account(String number, String owner, String balance) {

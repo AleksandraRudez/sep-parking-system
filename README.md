@@ -9,7 +9,9 @@ Projekat iz predmeta Sistemi elektronskog plaćanja (2026/2027): online parking 
 | `infra/` | Docker Compose za lokalni razvoj: PostgreSQL (baze `psp`, `parking`, `bank`, `keycloak`) i Keycloak |
 | `psp-core/` | PSP jezgro: klijenti (merchanti), način plaćanja, pretplate (Spring Boot, port 8081) |
 | `psp-dashboard/` | PSP Dashboard: administratorski i klijentski portal (React + TypeScript, port 5173) |
-| `bank-service/` | Simulator Acquirer banke: računi, kartice, forma za plaćanje karticom (Spring Boot, port 8090) |
+| `bank-service/` | Simulator Acquirer banke: računi, kartice i NBS IPS QR plaćanja (Spring Boot, port 8090) |
+| `bank-mobile-app/` | React PWA demo mobilnog bankarstva: prijava, skeniranje i potvrda IPS QR plaćanja (port 5174) |
+| `parking-service/` | Parking aplikacija: korisnički nalozi, vozila i aktivacija parking sesije nakon PSP uplate (Spring Boot, port 8071) |
 | `demo-shop/` | Test prodavac koji se integriše sa PSP-om, zamena za parking sistem tokom razvoja (port 8070) |
 
 ## Pokretanje
@@ -24,6 +26,7 @@ copy infra\.env.example infra\.env
 copy psp-core\.env.example psp-core\.env
 copy bank-service\.env.example bank-service\.env
 copy demo-shop\.env.example demo-shop\.env
+copy parking-service\.env.example parking-service\.env
 ```
 pa u `.env` fajlove upisati vrednosti (dogovor u timu, ne preko git-a). Iste vrednosti moraju biti:
 - `DB_PASSWORD` u svim fajlovima;
@@ -58,10 +61,21 @@ pa u `.env` fajlove upisati vrednosti (dogovor u timu, ne preko git-a). Iste vre
    cd bank-service
    mvnw.cmd spring-boot:run
    ```
-6. **Demo Shop** (posle registracije, vidi ispod):
+6. **Mobilno bankarstvo** (u novom terminalu):
+   ```
+   cd bank-mobile-app
+   npm install
+   npm run dev
+   ```
+7. **Demo Shop** (posle registracije, vidi ispod):
    ```
    cd demo-shop
    mvnw.cmd spring-boot:run
+   ```
+8. **Parking Service**: prvo pratiti podešavanje merchant naloga i baze u [parking-service/README.md](parking-service/README.md), zatim:
+   ```
+   cd parking-service
+   ..\demo-shop\mvnw.cmd -f pom.xml spring-boot:run
    ```
 
 ### Varijanta B: Docker
@@ -77,6 +91,8 @@ docker compose up -d
 - Realm `psp`, super admin: `superadmin` / `PSP_SUPERADMIN_PASSWORD` iz `infra\.env`
 - PSP Core: http://localhost:8081
 - PSP Dashboard: http://localhost:5173
+- Demo mobilno bankarstvo: http://localhost:5174
+- Parking Service: http://localhost:8071
 - Banka: http://localhost:8090
 - Demo Shop: http://localhost:8070
 
@@ -132,3 +148,23 @@ Banka pri prvom pokretanju upisuje prodavce `ACQ-1001` (Parking Servis d.o.o.) i
 | `4000 0566 5566 5556` | Marko Markovic | 03/30 | 789 | 20.000 RSD |
 
 Banka čuva samo HMAC broja kartice i CVV-a (ključ `BANK_CARD_HMAC_KEY`), nikad same brojeve.
+
+## Plaćanje NBS IPS QR kodom
+
+Tok: Parking Service → PSP → banka generiše NBS IPS QR nalog u RSD po kursu banke → kupac se prijavi u demo mobilno bankarstvo, skenira kod kamerom, učita njegovu sliku ili nalepi sliku/tekst, proveri primaoca i iznos, pa potvrdi plaćanje → banka prenosi sredstva i potpisanim callback-om javlja ishod PSP-u. Parking sesija se aktivira samo nakon potvrđenog `SUCCESS` ishoda.
+
+1. U PSP Dashboard-u aktivirati **IPS QR kod** za Parking Servis i povezati ga sa bankarskim merchant ID-jem `ACQ-1001`.
+2. Pokrenuti `bank-service`, PSP Core, PSP Dashboard i `bank-mobile-app`.
+3. U Parking Service-u započeti plaćanje i izabrati **IPS QR kod** na PSP stranici.
+4. Na stranici banke otvoriti demo mobilnu aplikaciju. Na istom računaru možete napraviti screenshot QR koda pa ga učitati dugmetom **Učitaj sliku QR koda**, kopirati sliku i nalepiti je pomoću `Ctrl+V`, ili izabrati **Prikaži tekst QR naloga** i nalepiti tekst. Za kameru prikažite QR kod na drugom ekranu/uređaju.
+5. Prijaviti se, proveriti primaoca i iznos, a zatim eksplicitno potvrditi plaćanje. Uspešan ishod automatski vraća bankarsku stranicu preko PSP-a do Parking Service-a.
+
+Lokalni test nalozi za demo aplikaciju:
+
+| Korisničko ime | Lozinka | Napomena |
+|---|---|---|
+| `petar` | `petar123` | Dovoljno sredstava za uspešno plaćanje |
+| `ana` | `ana123` | Nizak saldo; koristi se za proveru odbijanja zbog nedovoljno sredstava |
+| `marko` | `marko123` | Dodatni test nalog |
+
+Ovi nalozi su isključivo za lokalni simulator. Ne koristite stvarne bankarske podatke.
