@@ -192,9 +192,22 @@ public class PaymentSessionService {
         return errors;
     }
 
+    /**
+     * Adresa za povratak na PSP i kada forma vise ne moze da se koristi (istekla je ili je iskoriscena).
+     * PSP tada sam pita banku za ishod, pa kupac ne ostaje zaglavljen na stranici banke.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> returnUrlFor(UUID id) {
+        return sessions.existsById(id) ? Optional.of(returnUrl(id)) : Optional.empty();
+    }
+
     private String returnUrl(PaymentSession session) {
+        return returnUrl(session.getId());
+    }
+
+    private String returnUrl(UUID paymentId) {
         return UriComponentsBuilder.fromUriString(props.psp().returnUrl())
-                .queryParam("paymentId", session.getId())
+                .queryParam("paymentId", paymentId)
                 .toUriString();
     }
 

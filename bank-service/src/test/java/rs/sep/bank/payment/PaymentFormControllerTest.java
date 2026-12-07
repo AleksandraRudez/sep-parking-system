@@ -75,6 +75,18 @@ class PaymentFormControllerTest {
     }
 
     @Test
+    void expiredLinkSendsBuyerBackToPsp() throws Exception {
+        when(service.usableSession(session.getId())).thenReturn(Optional.empty());
+        when(service.returnUrlFor(session.getId()))
+                .thenReturn(Optional.of("http://psp/checkout/return/card?paymentId=" + session.getId()));
+
+        mvc.perform(get("/pay/" + session.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("istekao ili je vec iskoriscen")))
+                .andExpect(content().string(containsString("http://psp/checkout/return/card?paymentId=" + session.getId())));
+    }
+
+    @Test
     void processedPaymentLinksBackToPsp() throws Exception {
         when(service.pay(any(), any())).thenReturn(new PaymentResult.Processed(PaymentSessionStatus.SUCCESS,
                 "Placanje je uspesno izvrseno.", "http://psp/checkout/return/card?paymentId=1"));
