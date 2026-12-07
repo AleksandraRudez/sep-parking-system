@@ -24,7 +24,12 @@ public class CheckoutController {
             return "redirect:" + paymentService.resultUrl(paymentId);
         }
         if (view.status() == TransactionStatus.PENDING) {
-            model.addAttribute("message", "Placanje je vec zapoceto. Zavrsite ga u kartici u kojoj ste ga otvorili.");
+            var result = paymentService.refreshPending(paymentId);
+            if (result.isPresent()) {
+                return "redirect:" + result.get();
+            }
+            model.addAttribute("message", "Placanje je vec zapoceto. Zavrsite ga u kartici u kojoj ste ga otvorili. "
+                    + "Ako ste je zatvorili, link za placanje uskoro istice i tada mozete ponovo pokrenuti placanje.");
             return "checkout-message";
         }
         model.addAttribute("checkout", view);

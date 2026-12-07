@@ -34,7 +34,14 @@ bank:
     # PSP stranica na koju se kupac vraca posle placanja
     return-url: http://localhost:8081/checkout/return/card
     qr-return-url: http://localhost:8081/checkout/return/qr
-  # Kurs banke: koliko RSD vredi jedna jedinica valute
+  # Kurs u realnom vremenu: danasnja kursna lista NBS (srednji kurs). Ako API nije dostupan,
+  # koristi se poslednji preuzeti kurs, a ako ga nema, kurs iz exchange-rates ispod.
+  exchange-api:
+    enabled: true
+    url: https://kurs.resenje.org/api/v1/rates/today
+    refresh-interval: 1h
+    timeout: 3s
+  # Podrzane valute i rezervni kurs: koliko RSD vredi jedna jedinica valute
   exchange-rates:
     RSD: 1
     EUR: 117.20

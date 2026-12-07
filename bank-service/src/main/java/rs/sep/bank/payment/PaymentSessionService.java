@@ -80,9 +80,12 @@ public class PaymentSessionService {
             return existing.get();
         }
         Instant now = clock.instant();
-        PaymentSession session = sessions.save(new PaymentSession(merchant, amount, currency, stan, pspTimestamp,
-                now, now.plus(props.paymentUrlTtl())));
-        log.info("Kreirana forma za placanje {} (prodavac {}, STAN {})", session.getId(), merchantId, stan);
+        PaymentSession created = new PaymentSession(merchant, amount, currency, stan, pspTimestamp,
+                now, now.plus(props.paymentUrlTtl()));
+        created.lockExchangeRate(exchange.rateToRsd(currency));
+        PaymentSession session = sessions.save(created);
+        log.info("Kreirana forma za placanje {} (prodavac {}, STAN {}, kurs {} = {} RSD)", session.getId(),
+                merchantId, stan, currency, session.getRateToRsd());
         return session;
     }
 
@@ -189,9 +192,22 @@ public class PaymentSessionService {
         return errors;
     }
 
+    /**
+     * Adresa za povratak na PSP i kada forma vise ne moze da se koristi (istekla je ili je iskoriscena).
+     * PSP tada sam pita banku za ishod, pa kupac ne ostaje zaglavljen na stranici banke.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> returnUrlFor(UUID id) {
+        return sessions.existsById(id) ? Optional.of(returnUrl(id)) : Optional.empty();
+    }
+
     private String returnUrl(PaymentSession session) {
+        return returnUrl(session.getId());
+    }
+
+    private String returnUrl(UUID paymentId) {
         return UriComponentsBuilder.fromUriString(props.psp().returnUrl())
-                .queryParam("paymentId", session.getId())
+                .queryParam("paymentId", paymentId)
                 .toUriString();
     }
 
