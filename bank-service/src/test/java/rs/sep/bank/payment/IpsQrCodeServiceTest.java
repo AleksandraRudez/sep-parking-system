@@ -28,6 +28,18 @@ class IpsQrCodeServiceTest {
                     Map.of("RSD", BigDecimal.ONE, "EUR", new BigDecimal("117.20")))));
 
     @Test
+    void lockedRateIsUsedSoQrCodeDoesNotChangeWhenRateChanges() {
+        PaymentSession session = session("10.00", "EUR");
+        // Kurs zakljucan pri kreiranju naloga razlikuje se od trenutnog kursa u servisu (117.20)
+        session.lockExchangeRate(new BigDecimal("118.00"));
+
+        IpsQrCodeService.QrCode qr = service.create(session);
+
+        assertThat(qr.amountRsd()).isEqualByComparingTo("1180.00");
+        assertThat(qr.payload()).contains("|I:RSD1180,00|");
+    }
+
+    @Test
     void createsRsdIpsPayloadUsingTheOfficialFieldOrder() {
         PaymentSession session = session("10.00", "EUR");
 

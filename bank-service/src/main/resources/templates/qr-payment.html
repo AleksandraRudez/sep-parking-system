@@ -19,6 +19,14 @@
       <div class="row"><span class="label">Iznos za plaćanje</span>
         <span class="amount" th:text="${#numbers.formatDecimal(qr.amountRsd, 1, 'POINT', 2, 'COMMA')} + ' RSD'">200,00 RSD</span>
       </div>
+      <div class="row" th:if="${qr.converted()}">
+        <span class="label">Iznos prodavca</span>
+        <span th:text="${#numbers.formatDecimal(qr.originalAmount, 1, 'POINT', 2, 'COMMA')} + ' ' + ${qr.originalCurrency}">10,00 EUR</span>
+      </div>
+      <div class="row" th:if="${qr.converted() and qr.rateToRsd != null}">
+        <span class="label">Kurs (NBS, srednji)</span>
+        <span th:text="'1 ' + ${qr.originalCurrency} + ' = ' + ${#numbers.formatDecimal(qr.rateToRsd, 1, 'POINT', 4, 'COMMA')} + ' RSD'">1 EUR = 117,6471 RSD</span>
+      </div>
     </div>
     <div class="qr-code">
       <img th:src="${qr.imageDataUri}" alt="NBS IPS QR kod za plaćanje">
