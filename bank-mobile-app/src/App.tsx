@@ -43,10 +43,13 @@ async function loadCsrfToken() {
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) {
+  const requestMethod = method.toUpperCase()
+  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(requestMethod)) {
     await loadCsrfTokenIfMissing()
-    headers['Content-Type'] = 'application/json'
     headers['X-XSRF-TOKEN'] = csrfToken.current
+  }
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
   }
   const response = await fetch(path, {
     method,
