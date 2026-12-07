@@ -11,6 +11,7 @@ Projekat iz predmeta Sistemi elektronskog plaćanja (2026/2027): online parking 
 | `psp-dashboard/` | PSP Dashboard: administratorski i klijentski portal (React + TypeScript, port 5173) |
 | `bank-service/` | Simulator Acquirer banke: računi, kartice i NBS IPS QR plaćanja (Spring Boot, port 8090) |
 | `bank-mobile-app/` | React PWA demo mobilnog bankarstva: prijava, skeniranje i potvrda IPS QR plaćanja (port 5174) |
+| `docs/` | Dizajn sistema: arhitektura, dijagrami sekvenci, statusi i model podataka ([docs/dizajn-sistema.md](docs/dizajn-sistema.md)) |
 | `parking-service/` | Parking aplikacija: korisnički nalozi, vozila i aktivacija parking sesije nakon PSP uplate (Spring Boot, port 8071) |
 | `demo-shop/` | Test prodavac koji se integriše sa PSP-om, zamena za parking sistem tokom razvoja (port 8070) |
 
@@ -149,9 +150,13 @@ Banka pri prvom pokretanju upisuje prodavce `ACQ-1001` (Parking Servis d.o.o.) i
 
 Banka čuva samo HMAC broja kartice i CVV-a (ključ `BANK_CARD_HMAC_KEY`), nikad same brojeve.
 
+Ako kupac zatvori stranicu banke ili link istekne (15 min), stranica banke ga vraća na PSP, a PSP pri ponovnom otvaranju plaćanja pita banku za ishod. Istekla forma postaje `FAILED`, pa parking sesija prelazi u `PAYMENT_FAILED` i vozilo može ponovo da se parkira.
+
 ## Plaćanje NBS IPS QR kodom
 
 Tok: Parking Service → PSP → banka generiše NBS IPS QR nalog u RSD po kursu banke → kupac se prijavi u demo mobilno bankarstvo, skenira kod kamerom, učita njegovu sliku ili nalepi sliku/tekst, proveri primaoca i iznos, pa potvrdi plaćanje → banka prenosi sredstva i potpisanim callback-om javlja ishod PSP-u. Parking sesija se aktivira samo nakon potvrđenog `SUCCESS` ishoda.
+
+Kurs: banka preračunava iznos u RSD po srednjem kursu sa današnje kursne liste NBS (`https://kurs.resenje.org/api/v1/rates/today`, bez API ključa), osvežava ga na sat vremena i, ako API nije dostupan, koristi poslednji preuzeti kurs, a ako ga nema, rezervni kurs iz `bank.exchange-rates`. Kurs i dinarski iznos se zaključavaju kada se nalog kreira, pa se QR kod ne menja dok kupac plaća. Podešavanja su u `bank.exchange-api` (`enabled: false` isključuje preuzimanje).
 
 1. U PSP Dashboard-u aktivirati **IPS QR kod** za Parking Servis i povezati ga sa bankarskim merchant ID-jem `ACQ-1001`.
 2. Pokrenuti `bank-service`, PSP Core, PSP Dashboard i `bank-mobile-app`.
