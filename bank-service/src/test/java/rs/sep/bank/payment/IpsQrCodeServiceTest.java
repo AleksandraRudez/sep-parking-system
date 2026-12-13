@@ -78,7 +78,7 @@ class IpsQrCodeServiceTest {
 
     private static PaymentSession session(String amount, String currency) {
         Account recipient = new Account("265-0000000001001-44", "Parking Servis d.o.o.", "RSD", BigDecimal.ZERO);
-        AcquirerMerchant merchant = new AcquirerMerchant("ACQ-1001", "Parking Servis d.o.o.", recipient);
+        AcquirerMerchant merchant = new AcquirerMerchant("ACQ-1001", "Parking Servis d.o.o.", recipient, "PSP-SEP");
         Instant now = Instant.parse("2026-12-05T12:00:00Z");
         return new PaymentSession(merchant, new BigDecimal(amount), currency, "000001", now, now,
                 now.plusSeconds(900));

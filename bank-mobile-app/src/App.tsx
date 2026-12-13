@@ -2,12 +2,21 @@ import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, typ
 import type { IScannerControls } from '@zxing/browser'
 import './App.css'
 
+type AccountSummary = {
+  id: number
+  accountNumber: string
+  currency: string
+  availableBalance: number
+  qrPayable: boolean
+}
+
 type Account = {
   username: string
   ownerName: string
   accountNumber: string
   currency: string
   availableBalance: number
+  accounts: AccountSummary[]
 }
 
 type QrPreview = {
@@ -82,6 +91,7 @@ function formatMoney(amount: number, currency: string) {
 
 function App() {
   const [account, setAccount] = useState<Account | null>(null)
+  const [payerAccountId, setPayerAccountId] = useState<number | null>(null)
   const [ready, setReady] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -165,7 +175,10 @@ function App() {
     setBusy(true)
     setError('')
     try {
-      const result = await request<PaymentResult>('/api/mobile/qr/pay', 'POST', { payload })
+      const result = await request<PaymentResult>('/api/mobile/qr/pay', 'POST', {
+        payload,
+        accountId: payerAccountId ?? undefined,
+      })
       setPaymentResult(result)
       setPreview(null)
       if (result.status === 'SUCCESS') {
@@ -313,8 +326,21 @@ function App() {
           <p>Raspoloživo stanje</p>
           <strong className="balance">{formatMoney(account.availableBalance, account.currency)}</strong>
         </div>
-        <span className="account-icon">RSD</span>
+        <span className="account-icon">{account.currency}</span>
       </section>
+      {account.accounts.length > 1 && (
+        <section className="panel">
+          <p className="eyebrow">SVI RAČUNI</p>
+          <dl className="payment-details">
+            {account.accounts.map((a) => (
+              <div key={a.id}>
+                <dt>{a.accountNumber} · {a.currency}{a.qrPayable ? '' : ' (devizni)'}</dt>
+                <dd>{formatMoney(a.availableBalance, a.currency)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
       <section className="payment-layout">
         <div className="panel scan-panel">
@@ -379,6 +405,20 @@ function App() {
                 <div><dt>Valuta plaćanja</dt><dd>{preview.currency}</dd></div>
                 <div className="total-row"><dt>Ukupno</dt><dd>{formatMoney(preview.amountRsd, preview.currency)}</dd></div>
               </dl>
+              <label className="payload-label">
+                Plaćam sa računa
+                <select
+                  value={payerAccountId ?? account.accounts.find((a) => a.qrPayable)?.id ?? ''}
+                  onChange={(event) => setPayerAccountId(Number(event.target.value))}
+                >
+                  {account.accounts.map((a) => (
+                    <option key={a.id} value={a.id} disabled={!a.qrPayable}>
+                      {a.accountNumber} · {formatMoney(a.availableBalance, a.currency)}
+                      {a.qrPayable ? '' : ' — IPS QR samo sa dinarskog računa'}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <p className="notice warning">Proverite primaoca i iznos. Plaćanje se izvršava odmah i ne može se opozvati.</p>
               <button className="primary-button" onClick={() => void pay()} disabled={busy}>
                 {busy ? 'Obrada plaćanja...' : `Potvrdi plaćanje ${formatMoney(preview.amountRsd, preview.currency)}`}

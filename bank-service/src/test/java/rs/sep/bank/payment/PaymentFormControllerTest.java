@@ -36,7 +36,7 @@ class PaymentFormControllerTest {
     PaymentSessionService service;
 
     private final PaymentSession session = new PaymentSession(
-            new AcquirerMerchant("ACQ-1", "Parking Servis d.o.o.", new Account("1", "P", "RSD", BigDecimal.ZERO)),
+            new AcquirerMerchant("ACQ-1", "Parking Servis d.o.o.", new Account("1", "P", "RSD", BigDecimal.ZERO), "PSP-SEP"),
             new BigDecimal("250.00"), "RSD", "000001", Instant.now(), Instant.now(), Instant.now().plusSeconds(900));
 
     @Test

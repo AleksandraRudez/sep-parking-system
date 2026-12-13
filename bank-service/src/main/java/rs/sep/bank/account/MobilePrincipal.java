@@ -8,7 +8,7 @@ import java.io.Serializable;
 import java.util.Collection;
 import java.util.List;
 
-public record MobilePrincipal(String username, String password, Long accountId)
+public record MobilePrincipal(String username, String password, Long userId)
         implements UserDetails, Serializable {
 
     @Override

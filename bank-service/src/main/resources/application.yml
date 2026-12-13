@@ -24,11 +24,15 @@ spring:
 bank:
   public-url: http://localhost:8090
   mobile-app-url: http://localhost:5174
-  # Koliko dugo vazi forma za placanje (PAYMENT_URL)
-  payment-url-ttl: 15m
+  # Koliko najduze vazi forma za placanje (PAYMENT_URL); krace ako PSP transakcija istice ranije
+  payment-url-ttl: 10m
+  # Koliko cesto banka zatvara istekle neiskoriscene forme i javlja PSP-u ishod EXPIRED
+  expiry-check-interval: 30s
   # Kljuc za HMAC PAN-a i CVV-a u bazi
   card-hmac-key: ${BANK_CARD_HMAC_KEY}
   psp:
+    # Oznaka PSP-a kome pripada zajednicka tajna; prodavci u banci (acquirer_merchant.psp_id) su vezani za nju
+    id: PSP-SEP
     hmac-secret: ${BANK_PSP_HMAC_SECRET}
     callback-url: http://localhost:8081/api/acquirer/callback
     # PSP stranica na koju se kupac vraca posle placanja

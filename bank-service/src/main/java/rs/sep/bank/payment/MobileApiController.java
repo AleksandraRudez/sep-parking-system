@@ -25,6 +25,7 @@ import rs.sep.bank.account.MobilePrincipal;
 import rs.sep.bank.common.BankException;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/mobile")
@@ -88,7 +89,7 @@ public class MobileApiController {
     @PostMapping("/qr/pay")
     public QrPaymentService.QrPaymentResponse payQr(@Valid @RequestBody QrRequest request,
                                                     @AuthenticationPrincipal MobilePrincipal principal) {
-        return qrPayments.pay(request.payload(), principal.accountId());
+        return qrPayments.pay(request.payload(), principal.userId(), request.accountId());
     }
 
     @ExceptionHandler(BankException.class)
@@ -96,21 +97,35 @@ public class MobileApiController {
         return ProblemDetail.forStatusAndDetail(exception.getStatus(), exception.getMessage());
     }
 
+    /** Prvi (dinarski) racun je osnovni; lista sadrzi sve racune korisnika, i devizne. */
     private MobileAccountResponse accountResponse(MobilePrincipal principal) {
-        Account account = accounts.findById(principal.accountId())
-                .orElseThrow(() -> new IllegalStateException("Racun prijavljenog korisnika ne postoji"));
-        return new MobileAccountResponse(principal.username(), account.getOwnerName(), account.getAccountNumber(),
-                account.getCurrency(), account.getAvailableBalance());
+        List<Account> owned = accounts.findAllOfMobileUser(principal.userId());
+        if (owned.isEmpty()) {
+            throw new IllegalStateException("Prijavljeni korisnik nema nijedan racun");
+        }
+        Account primary = owned.get(0);
+        List<AccountSummary> summaries = owned.stream()
+                .map(a -> new AccountSummary(a.getId(), a.getAccountNumber(), a.getCurrency(), a.getAvailableBalance(),
+                        "RSD".equals(a.getCurrency())))
+                .toList();
+        return new MobileAccountResponse(principal.username(), primary.getOwnerName(), primary.getAccountNumber(),
+                primary.getCurrency(), primary.getAvailableBalance(), summaries);
     }
 
     public record LoginRequest(@NotBlank @Size(max = 50) String username,
                                @NotBlank @Size(max = 100) String password) {
     }
 
-    public record QrRequest(@NotBlank @Size(max = 512) String payload) {
+    /** @param accountId racun sa kog se placa; ako nije naveden, koristi se prvi dinarski racun korisnika */
+    public record QrRequest(@NotBlank @Size(max = 512) String payload, Long accountId) {
     }
 
     public record MobileAccountResponse(String username, String ownerName, String accountNumber, String currency,
-                                        BigDecimal availableBalance) {
+                                        BigDecimal availableBalance, List<AccountSummary> accounts) {
+    }
+
+    /** @param qrPayable da li sa ovog racuna moze da se plati IPS QR kodom (samo dinarski racuni) */
+    public record AccountSummary(Long id, String accountNumber, String currency, BigDecimal availableBalance,
+                                 boolean qrPayable) {
     }
 }

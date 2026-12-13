@@ -44,6 +44,10 @@ public class PaymentSession {
     @Column(nullable = false)
     private Instant expiresAt;
 
+    /** CARD ili QR; potrebno da bi banka znala kako da javi PSP-u ishod kada forma istekne. */
+    @Column(nullable = false)
+    private String paymentMethod;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "payer_account_id")
     private Account payerAccount;
@@ -72,6 +76,12 @@ public class PaymentSession {
 
     public PaymentSession(AcquirerMerchant merchant, BigDecimal amount, String currency, String stan,
                           Instant pspTimestamp, Instant now, Instant expiresAt) {
+        this(merchant, amount, currency, stan, pspTimestamp, now, expiresAt, "CARD");
+    }
+
+    public PaymentSession(AcquirerMerchant merchant, BigDecimal amount, String currency, String stan,
+                          Instant pspTimestamp, Instant now, Instant expiresAt, String paymentMethod) {
+        this.paymentMethod = paymentMethod;
         this.id = UUID.randomUUID();
         this.qrReference = String.format(Locale.ROOT, "%018d",
                 new BigInteger(this.id.toString().replace("-", ""), 16).mod(BigInteger.TEN.pow(18)).longValue());
@@ -147,6 +157,7 @@ public class PaymentSession {
     public Instant getPspTimestamp() { return pspTimestamp; }
     public PaymentSessionStatus getStatus() { return status; }
     public Instant getExpiresAt() { return expiresAt; }
+    public String getPaymentMethod() { return paymentMethod; }
     public BigDecimal getRateToRsd() { return rateToRsd; }
     public BigDecimal getAmountRsd() { return amountRsd; }
     public String getCardLast4() { return cardLast4; }

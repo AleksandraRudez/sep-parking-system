@@ -79,7 +79,12 @@ public class QrPaymentService {
                 parsed.recipientName(), parsed.amountRsd(), "RSD", session.getExpiresAt());
     }
 
-    public QrPaymentResponse pay(String payload, Long payerAccountId) {
+    /**
+     * @param userId     prijavljeni korisnik mobilnog bankarstva
+     * @param accountId  njegov racun sa kog placa; null znaci prvi dinarski racun
+     */
+    public QrPaymentResponse pay(String payload, Long userId, Long accountId) {
+        Long payerAccountId = payerAccount(userId, accountId).getId();
         QrPreview preview = preview(payload);
         Instant now = clock.instant();
         PaymentSession outcome = tx.execute(status -> {
@@ -112,6 +117,24 @@ public class QrPaymentService {
         }
         pspNotifier.notifyOutcome(outcome, "QR");
         return new QrPaymentResponse(outcome.getStatus().name(), message(outcome));
+    }
+
+    /** IPS QR je dinarsko placanje (NBS), pa se placa samo sa dinarskog racuna prijavljenog korisnika. */
+    private Account payerAccount(Long userId, Long accountId) {
+        Account account;
+        if (accountId == null) {
+            account = accounts.findAllOfMobileUser(userId).stream()
+                    .filter(a -> "RSD".equals(a.getCurrency()))
+                    .findFirst()
+                    .orElseThrow(() -> new BankException(HttpStatus.BAD_REQUEST, "Nemate dinarski racun"));
+        } else {
+            account = accounts.findByIdAndMobileUserId(accountId, userId)
+                    .orElseThrow(() -> new BankException(HttpStatus.FORBIDDEN, "Racun ne pripada prijavljenom korisniku"));
+        }
+        if (!"RSD".equals(account.getCurrency())) {
+            throw new BankException(HttpStatus.BAD_REQUEST, "IPS QR placanje je moguce samo sa dinarskog racuna");
+        }
+        return account;
     }
 
     public QrStatus status(UUID id) {

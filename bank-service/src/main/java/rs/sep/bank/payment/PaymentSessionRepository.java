@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,6 +35,26 @@ public interface PaymentSessionRepository extends JpaRepository<PaymentSession, 
              where m.merchantId = :merchantId and s.stan = :stan and s.pspTimestamp = :pspTimestamp
             """)
     Optional<PaymentSession> findByTrace(String merchantId, String stan, Instant pspTimestamp);
+
+    /** Forme koje niko nije iskoristio dok su vazile; banka ih sama zatvara i javlja PSP-u. */
+    @Query("""
+            select s.id from PaymentSession s
+             where s.status = rs.sep.bank.payment.PaymentSessionStatus.CREATED and s.expiresAt <= :now
+            """)
+    List<UUID> findExpiredIds(Instant now);
+
+    /**
+     * Prebacuje formu u EXPIRED samo ako je i dalje neiskoriscena i istekla, pa se istek ne moze
+     * preklopiti sa placanjem koje je kupac zapoceo u istom trenutku.
+     *
+     * @return 1 ako je forma upravo zatvorena, 0 ako ju je u medjuvremenu neko iskoristio
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update PaymentSession s set s.status = rs.sep.bank.payment.PaymentSessionStatus.EXPIRED, s.updatedAt = :now
+             where s.id = :id and s.status = rs.sep.bank.payment.PaymentSessionStatus.CREATED and s.expiresAt <= :now
+            """)
+    int expireIfUnused(UUID id, Instant now);
 
     /**
      * Zauzima formu za jedan pokusaj placanja. Uspeva samo jednom, i to samo dok forma vazi,

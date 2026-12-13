@@ -17,8 +17,7 @@ public class MobileUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         return users.findByUsername(username)
-                .map(user -> new MobilePrincipal(user.getUsername(), user.getPasswordHash(),
-                        user.getAccount().getId()))
+                .map(user -> new MobilePrincipal(user.getUsername(), user.getPasswordHash(), user.getId()))
                 .orElseThrow(() -> new UsernameNotFoundException("Korisnik nije pronadjen"));
     }
 }
