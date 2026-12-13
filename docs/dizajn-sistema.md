@@ -388,6 +388,7 @@ erDiagram
     uuid psp_payment_id
     int duration_minutes
     numeric amount
+    string currency "RSD"
     string status
     timestamptz started_at
     timestamptz expires_at

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import rs.sep.psp.common.MerchantKeyVault;
 import rs.sep.psp.merchant.Merchant;
 import rs.sep.psp.merchant.MerchantUrls;
 
@@ -41,9 +42,10 @@ class WebhookNotifierTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
+        MerchantKeyVault vault = new MerchantKeyVault("test-master-key-0123456789abcdef0123");
         notifier = new WebhookNotifier(transactions, builder, new ObjectMapper().registerModule(new JavaTimeModule()),
-                props, Clock.fixed(NOW, ZoneOffset.UTC));
-        Merchant merchant = new Merchant("MRC-1", "Parking", "p@test.rs", "kc-1", "hash",
+                props, Clock.fixed(NOW, ZoneOffset.UTC), vault);
+        Merchant merchant = new Merchant("MRC-1", "Parking", "p@test.rs", "kc-1", "hash", vault.encrypt("webhook-key"),
                 new MerchantUrls("https://shop/success", "https://shop/failed", "https://shop/error",
                         "https://shop/hook"));
         t = new PaymentTransaction(merchant, "ORDER-1", NOW, new BigDecimal("100.00"), "RSD", NOW.plusSeconds(900));

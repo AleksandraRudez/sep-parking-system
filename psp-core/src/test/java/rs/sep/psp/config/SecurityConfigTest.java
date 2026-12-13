@@ -8,6 +8,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import rs.sep.psp.common.MerchantKeyVault;
 import rs.sep.psp.common.SecretGenerator;
 import rs.sep.psp.merchant.AdminMerchantController;
 import rs.sep.psp.merchant.MerchantRepository;
@@ -41,6 +42,8 @@ class SecurityConfigTest {
     MerchantRepository merchantRepository;
     @MockitoBean
     SecretGenerator secretGenerator;
+    @MockitoBean
+    MerchantKeyVault merchantKeyVault;
 
     @Test
     void anonymousIsRejected() throws Exception {

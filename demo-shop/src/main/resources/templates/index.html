@@ -14,21 +14,16 @@
   <div class="card">
     <h2>Nova kupovina</h2>
     <form method="post" th:action="@{/orders}">
-      <label>Opis
-        <input name="description" value="Parking karta - Zona 1, 2h" required>
-      </label>
-      <label>Iznos
-        <input name="amount" type="number" step="0.01" min="0.01" value="200.00" required>
-      </label>
-      <label>Valuta
-        <select name="currency">
-          <option>RSD</option>
-          <option>EUR</option>
-          <option>USD</option>
+      <label>Proizvod
+        <select name="productCode">
+          <option th:each="p : ${products}" th:value="${p.code}"
+                  th:text="${p.name} + ' - ' + ${#numbers.formatDecimal(p.price, 1, 'POINT', 2, 'COMMA')} + ' ' + ${p.currency}">
+            Parking karta - 200,00 RSD</option>
         </select>
       </label>
       <button type="submit">Kupi</button>
     </form>
+    <p class="muted">Cena se određuje na serveru prodavnice; iz browsera se šalje samo šifra proizvoda.</p>
   </div>
 
   <div class="card">

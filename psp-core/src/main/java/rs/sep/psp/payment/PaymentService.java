@@ -108,6 +108,18 @@ public class PaymentService {
                 .orElseThrow(() -> BusinessException.notFound("Transakcija ne postoji"));
     }
 
+    /**
+     * Status po GLOBAL_TRANSACTION_ID (tacka 6b specifikacije): prodavac koji je sacuvao GT broj iz ishoda
+     * moze preko PSP-a da proveri transakciju. Tudja transakcija se ne vidi, i za nju je odgovor isti kao da
+     * ne postoji.
+     */
+    @Transactional(readOnly = true)
+    public PaymentStatusResponse statusForMerchantByGlobalTransactionId(UUID merchantId, String globalTransactionId) {
+        return transactions.findByMerchantIdAndGlobalTransactionId(merchantId, globalTransactionId)
+                .map(PaymentStatusResponse::of)
+                .orElseThrow(() -> BusinessException.notFound("Transakcija ne postoji"));
+    }
+
     /** Podaci za stranicu izbora nacina placanja; prikazuju se samo metode koje je prodavac aktivirao. */
     @Transactional
     public CheckoutView checkout(UUID paymentId) {
@@ -175,11 +187,25 @@ public class PaymentService {
 
     /** Spoljni servis (npr. banka) javlja ishod placanja. Ponovljeno obavestenje se ignorise. */
     public void complete(String code, String externalPaymentId, String stan, PaymentOutcome outcome) {
+        complete(code, externalPaymentId, stan, null, outcome);
+    }
+
+    /**
+     * Isto, uz proveru da se obavestenje banke odnosi bas na prodavca ove transakcije: PAYMENT_ID, STAN i
+     * MERCHANT_ID moraju da se poklope sa onim sto je PSP poslao banci.
+     */
+    public void complete(String code, String externalPaymentId, String stan, String acquirerMerchantId,
+                         PaymentOutcome outcome) {
         tx.executeWithoutResult(status -> {
             PaymentTransaction t = transactions.findByExternalIdForUpdate(code, externalPaymentId)
                     .orElseThrow(() -> BusinessException.notFound("Transakcija ne postoji"));
             if (stan != null && !stan.equals(t.getStan())) {
                 throw new BusinessException(BAD_REQUEST, "STAN se ne poklapa sa transakcijom");
+            }
+            if (acquirerMerchantId != null && !acquirerMerchantId.equals(t.getMerchant().getAcquirerMerchantId())) {
+                log.warn("Obavestenje banke za transakciju {} navodi drugog prodavca ({})", t.getId(),
+                        acquirerMerchantId);
+                throw new BusinessException(BAD_REQUEST, "MERCHANT_ID se ne poklapa sa transakcijom");
             }
             if (t.complete(outcome.status(), outcome.globalTransactionId(), outcome.acquirerTimestamp())) {
                 log.info("Transakcija {} zavrsena: {}", t.getId(), outcome.status());

@@ -61,3 +61,6 @@ th, td { padding: .7rem; border-bottom: 1px solid #e5eaf0; text-align: left; whi
     .user-menu { align-items: flex-end; flex-direction: column; gap: .5rem; }
     .inline-form { grid-template-columns: 1fr; }
 }
+
+.remaining { display: block; color: #607087; font-size: .85rem; }
+.remaining.soon { color: #b42318; font-weight: 700; }

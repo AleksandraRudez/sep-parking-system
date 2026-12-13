@@ -92,9 +92,15 @@
                     <td th:text="${parkingSession.vehicle.licensePlate}"></td>
                     <td th:text="${parkingSession.zone.name}"></td>
                     <td th:text="|${parkingSession.durationMinutes} min|"></td>
-                    <td th:text="|${parkingSession.amount} RSD|"></td>
+                    <td th:text="|${parkingSession.amount} ${parkingSession.currency}|"></td>
                     <td><span class="status" th:text="${parkingSession.status.displayName}"></span></td>
-                    <td th:text="${parkingSession.expiresAt != null ? parkingSession.expiresAt : '—'}"></td>
+                    <td>
+                        <span th:text="${parkingSession.expiresAt != null
+                                ? #temporals.format(parkingSession.expiresAt.atZone(timeZone), 'dd.MM.yyyy. HH:mm')
+                                : '—'}"></span>
+                        <span class="remaining" th:if="${parkingSession.status.name() == 'ACTIVE'}"
+                              th:attr="data-expires-at=${parkingSession.expiresAt.toEpochMilli()}"></span>
+                    </td>
                     <td class="muted" th:text="${parkingSession.globalTransactionId != null ? parkingSession.globalTransactionId : '—'}"></td>
                     <td>
                         <form th:if="${parkingSession.status.name() == 'WAITING_FOR_PAYMENT'}" method="post"

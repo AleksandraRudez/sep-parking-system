@@ -23,6 +23,8 @@ import java.util.UUID;
 @Service
 public class ParkingSessionService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ParkingSessionService.class);
+
     private static final Collection<ParkingSessionStatus> UNAVAILABLE_VEHICLE_STATUSES =
             List.of(ParkingSessionStatus.WAITING_FOR_PAYMENT, ParkingSessionStatus.ACTIVE);
 
@@ -114,6 +116,25 @@ public class ParkingSessionService {
     @Transactional
     public void recordPaymentStatus(String merchantOrderId, String paymentStatus) {
         recordPaymentStatus(merchantOrderId, paymentStatus, null);
+    }
+
+    /**
+     * Ishod koji je javio PSP (webhook ili provera statusa). Pre upisa se proverava da se odnosi bas na ovaj
+     * nalog: isti PSP paymentId, isti iznos i valuta. Tako se parking ne moze aktivirati potvrdom za neku
+     * drugu (npr. jeftiniju) transakciju.
+     *
+     * @return true ako je status naloga promenjen
+     */
+    @Transactional
+    public boolean recordPaymentStatus(PspClient.PaymentStatus payment) {
+        ParkingSession session = sessions.findByMerchantOrderIdForUpdate(payment.merchantOrderId())
+                .orElseThrow(() -> new IllegalArgumentException("Parking nalog nije pronađen."));
+        if (!session.matchesPayment(payment.paymentId(), payment.amount(), payment.currency())) {
+            log.error("Status PSP-a za nalog {} ne odgovara nalogu (iznos {} {}, paymentId {}); status se ne menja",
+                    payment.merchantOrderId(), payment.amount(), payment.currency(), payment.paymentId());
+            return false;
+        }
+        return session.recordPayment(payment.status(), payment.globalTransactionId(), clock.instant());
     }
 
     @Transactional

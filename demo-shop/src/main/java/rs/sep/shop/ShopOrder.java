@@ -2,9 +2,12 @@ package rs.sep.shop;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Set;
 
-/** Narudzbina u test prodavnici. Status menja samo potvrda od PSP-a (webhook), ne redirect kupca. */
+/** Narudzbina u test prodavnici. Status menja samo potvrda od PSP-a (webhook ili provera statusa), ne redirect kupca. */
 public class ShopOrder {
+
+    private static final Set<String> FINAL = Set.of("SUCCESS", "FAILED", "ERROR", "EXPIRED", "GRESKA");
 
     private final String orderId;
     private final String description;
@@ -23,14 +26,33 @@ public class ShopOrder {
         this.createdAt = Instant.now();
     }
 
-    public void paymentStarted(String paymentId) {
+    public synchronized void paymentStarted(String paymentId) {
         this.paymentId = paymentId;
         this.status = "CEKA_PLACANJE";
     }
 
-    public void confirmed(String status, String globalTransactionId) {
+    /** Konacan ishod se upisuje samo jednom; kasnija (ili ponovljena) poruka ne moze da ga promeni. */
+    public synchronized boolean confirmed(String status, String globalTransactionId) {
+        if (isFinal()) {
+            return false;
+        }
         this.status = status;
         this.globalTransactionId = globalTransactionId;
+        return true;
+    }
+
+    /**
+     * Potvrda PSP-a mora da se odnosi bas na ovu narudzbinu: isti PSP paymentId, isti iznos i ista valuta.
+     * Tako ni ispravno potpisana poruka za neku drugu (npr. jeftiniju) transakciju ne moze da potvrdi ovu.
+     */
+    public boolean matches(String pspPaymentId, BigDecimal pspAmount, String pspCurrency) {
+        return pspAmount != null && amount.compareTo(pspAmount) == 0
+                && currency.equals(pspCurrency)
+                && (paymentId == null || paymentId.equals(pspPaymentId));
+    }
+
+    public boolean isFinal() {
+        return FINAL.contains(status);
     }
 
     public String getOrderId() { return orderId; }

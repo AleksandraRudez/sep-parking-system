@@ -18,6 +18,9 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
 
     Optional<PaymentTransaction> findByIdAndMerchantId(UUID id, UUID merchantId);
 
+    /** GLOBAL_TRANSACTION_ID dodeljuje banka; pretraga je uvek ogranicena na transakcije jednog prodavca. */
+    Optional<PaymentTransaction> findByMerchantIdAndGlobalTransactionId(UUID merchantId, String globalTransactionId);
+
     Optional<PaymentTransaction> findByPaymentMethodAndExternalPaymentId(String paymentMethod, String externalPaymentId);
 
     /** Zakljucava transakciju da dva istovremena klika na "Plati" ne bi pokrenula placanje dvaput. */

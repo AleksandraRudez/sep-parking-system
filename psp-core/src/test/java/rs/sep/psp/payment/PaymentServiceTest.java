@@ -28,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -64,6 +65,29 @@ class PaymentServiceTest {
 
     private InitPaymentRequest request(String amount, String currency, Instant timestamp) {
         return new InitPaymentRequest(new BigDecimal(amount), currency, "ORDER-1", timestamp);
+    }
+
+    @Test
+    void statusCanBeCheckedByGlobalTransactionIdOfOwnTransaction() {
+        PaymentTransaction t = new PaymentTransaction(merchant, "ORDER-1", NOW, new BigDecimal("200.00"), "RSD",
+                NOW.plusSeconds(900));
+        t.startPayment("CARD", "000001", NOW);
+        t.complete(TransactionStatus.SUCCESS, "GT-1", NOW);
+        when(transactions.findByMerchantIdAndGlobalTransactionId(merchant.getId(), "GT-1")).thenReturn(Optional.of(t));
+
+        var status = service.statusForMerchantByGlobalTransactionId(merchant.getId(), "GT-1");
+
+        assertThat(status.status()).isEqualTo(TransactionStatus.SUCCESS);
+        assertThat(status.merchantOrderId()).isEqualTo("ORDER-1");
+    }
+
+    @Test
+    void otherMerchantsGlobalTransactionIdIsNotFound() {
+        UUID otherMerchant = UUID.randomUUID();
+        when(transactions.findByMerchantIdAndGlobalTransactionId(otherMerchant, "GT-1")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.statusForMerchantByGlobalTransactionId(otherMerchant, "GT-1"))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

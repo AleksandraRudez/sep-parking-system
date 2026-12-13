@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.client.RestClient;
 import rs.sep.psp.common.HmacSigner;
+import rs.sep.psp.common.MerchantKeyVault;
 import rs.sep.psp.payment.dto.PaymentStatusResponse;
 
 import java.time.Clock;
@@ -27,6 +28,7 @@ import java.util.UUID;
  * Posle toga status je FAILED, a prodavac i dalje moze sam da proveri status preko GET /api/v1/payments.
  * <p>
  * Telo je potpisano HMAC-om; kljuc je SHA-256 hash API kljuca prodavca (hex), koji prodavac moze sam da izracuna.
+ * PSP taj kljuc cuva samo sifrovan ({@link MerchantKeyVault}), pa ga nema ni ko procita bazu.
  */
 @Component
 public class WebhookNotifier {
@@ -40,9 +42,11 @@ public class WebhookNotifier {
     private final ObjectMapper objectMapper;
     private final WebhookProperties props;
     private final Clock clock;
+    private final MerchantKeyVault vault;
 
     public WebhookNotifier(PaymentTransactionRepository transactions, RestClient.Builder builder,
-                           ObjectMapper objectMapper, WebhookProperties props, Clock clock) {
+                           ObjectMapper objectMapper, WebhookProperties props, Clock clock, MerchantKeyVault vault) {
+        this.vault = vault;
         this.transactions = transactions;
         this.restClient = builder.build();
         this.objectMapper = objectMapper;
@@ -100,7 +104,11 @@ public class WebhookNotifier {
 
     private void send(PaymentTransaction t, String url) {
         String body = toJson(PaymentStatusResponse.of(t));
-        HmacSigner signer = new HmacSigner(t.getMerchant().getApiKeyHash());
+        String webhookKey = t.getMerchant().getWebhookSecretEnc();
+        if (webhookKey == null) {
+            throw new IllegalStateException("Prodavac nema kljuc za potpis webhook-a");
+        }
+        HmacSigner signer = new HmacSigner(vault.decrypt(webhookKey));
         String timestamp = String.valueOf(clock.instant().getEpochSecond());
         restClient.post()
                 .uri(url)

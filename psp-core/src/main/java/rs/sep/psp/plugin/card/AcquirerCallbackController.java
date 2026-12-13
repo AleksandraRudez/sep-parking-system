@@ -45,6 +45,11 @@ public class AcquirerCallbackController {
             return ResponseEntity.status(401).build();
         }
         Callback callback = objectMapper.readValue(body, Callback.class);
+        // Bez ovih polja PSP ne moze da proveri da se obavestenje odnosi bas na njegovu transakciju
+        if (isBlank(callback.paymentId()) || isBlank(callback.stan()) || isBlank(callback.merchantId())
+                || callback.status() == null) {
+            return ResponseEntity.badRequest().build();
+        }
         String method = callback.method() == null ? CardPaymentPlugin.CODE
                 : callback.method().toUpperCase(Locale.ROOT);
         if (!method.equals(CardPaymentPlugin.CODE) && !method.equals(QrPaymentPlugin.CODE)) {
@@ -54,9 +59,13 @@ public class AcquirerCallbackController {
         if (outcome.isEmpty()) {
             return ResponseEntity.badRequest().build();
         }
-        paymentService.complete(method, callback.paymentId(), callback.stan(),
+        paymentService.complete(method, callback.paymentId(), callback.stan(), callback.merchantId(),
                 new PaymentOutcome(outcome.get(), callback.globalTransactionId(), callback.acquirerTimestamp()));
         return ResponseEntity.ok().build();
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     record Callback(String paymentId, String merchantId, String stan, String method, String status,

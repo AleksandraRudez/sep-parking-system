@@ -26,9 +26,12 @@ public class Merchant {
     @Column(nullable = false, unique = true)
     private String keycloakUserId;
 
-    /** SHA-256 hash API kljuca; sam kljuc se nikad ne cuva. */
+    /** HMAC(PSP_SECRETS_KEY, SHA-256(API_KEY)); sam kljuc se nikad ne cuva. */
     @Column(nullable = false)
     private String apiKeyHash;
+
+    /** Kljuc za potpis webhook-a, sifrovan AES-GCM-om (vidi MerchantKeyVault). */
+    private String webhookSecretEnc;
 
     @Embedded
     private MerchantUrls urls;
@@ -47,6 +50,12 @@ public class Merchant {
 
     public Merchant(String merchantId, String name, String email, String keycloakUserId,
                     String apiKeyHash, MerchantUrls urls) {
+        this(merchantId, name, email, keycloakUserId, apiKeyHash, null, urls);
+    }
+
+    public Merchant(String merchantId, String name, String email, String keycloakUserId,
+                    String apiKeyHash, String webhookSecretEnc, MerchantUrls urls) {
+        this.webhookSecretEnc = webhookSecretEnc;
         this.id = UUID.randomUUID();
         this.merchantId = merchantId;
         this.name = name;
@@ -65,8 +74,9 @@ public class Merchant {
         this.acquirerMerchantId = acquirerMerchantId;
     }
 
-    public void changeApiKeyHash(String apiKeyHash) {
+    public void changeApiKey(String apiKeyHash, String webhookSecretEnc) {
         this.apiKeyHash = apiKeyHash;
+        this.webhookSecretEnc = webhookSecretEnc;
     }
 
     public UUID getId() { return id; }
@@ -75,6 +85,7 @@ public class Merchant {
     public String getEmail() { return email; }
     public String getKeycloakUserId() { return keycloakUserId; }
     public String getApiKeyHash() { return apiKeyHash; }
+    public String getWebhookSecretEnc() { return webhookSecretEnc; }
     public MerchantUrls getUrls() { return urls; }
     public String getAcquirerMerchantId() { return acquirerMerchantId; }
     public boolean isActive() { return active; }

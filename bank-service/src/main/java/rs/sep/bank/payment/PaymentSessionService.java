@@ -190,19 +190,32 @@ public class PaymentSessionService {
     private PaymentSession authorize(UUID id, String pan, CardForm form, Instant now) {
         PaymentSession session = sessions.findWithMerchant(id).orElseThrow();
         String last4 = pan.substring(pan.length() - 4);
-        Optional<Card> card = cards.findByPanHmac(cardSecrets.panHmac(pan));
+        Optional<Card> card = cards.findByPanHmacForUpdate(cardSecrets.panHmac(pan));
         YearMonth expiry = CardValidation.parseExpiry(form.expiry()).orElseThrow();
+
+        // Jedna forma dozvoljava samo jedan pokusaj, ali napadac koji zna PAN moze da otvori mnogo formi
+        // (npr. vise narudzbina) i pogadja CVV/datum. Zato banka broji pogresne pokusaje po kartici.
+        if (card.isPresent() && card.get().isBlocked(now)) {
+            session.decline("Kartica je privremeno blokirana zbog vise neuspesnih pokusaja", last4, now);
+            log.warn("Placanje {} odbijeno: kartica *{} je blokirana do {}", id, last4, card.get().getBlockedUntil());
+            return session;
+        }
 
         boolean cardDataMatches = card.isPresent()
                 && card.get().getExpiry().equals(expiry)
                 && cardSecrets.matches(card.get().getCvvHmac(), cardSecrets.cvvHmac(pan, form.cvv()))
                 && card.get().getHolderName().equalsIgnoreCase(form.holderName().trim());
         if (!cardDataMatches) {
+            if (card.isPresent() && card.get().registerFailedAttempt(now)) {
+                log.warn("Kartica *{} blokirana do {} posle {} uzastopnih pogresnih pokusaja", last4,
+                        card.get().getBlockedUntil(), Card.MAX_FAILED_ATTEMPTS);
+            }
             // Kupcu se ne otkriva koji podatak nije tacan
             session.decline("Podaci o kartici nisu ispravni", last4, now);
             log.info("Placanje {} odbijeno: neispravni podaci o kartici *{}", id, last4);
             return session;
         }
+        card.get().resetFailedAttempts();
 
         var account = card.get().getAccount();
         BigDecimal debit = exchange.convert(session.getAmount(), session.getCurrency(), account.getCurrency());

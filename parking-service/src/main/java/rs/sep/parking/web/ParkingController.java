@@ -1,5 +1,6 @@
 package rs.sep.parking.web;
 
+import rs.sep.parking.session.ParkingPricing;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
@@ -58,7 +59,7 @@ public class ParkingController {
     @ResponseBody
     public QuoteResponse quote(@RequestParam String zoneCode, @RequestParam int durationMinutes) {
         try {
-            return new QuoteResponse(sessions.quote(zoneCode, durationMinutes), "RSD");
+            return new QuoteResponse(sessions.quote(zoneCode, durationMinutes), ParkingPricing.CURRENCY);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
@@ -147,8 +148,7 @@ public class ParkingController {
                 throw new IllegalArgumentException("Plaćanje za ovaj parking nalog više nije moguće.");
             }
             PspClient.PaymentStatus payment = psp.statusByOrder(session.getMerchantOrderId());
-            sessions.recordPaymentStatus(session.getMerchantOrderId(), payment.status(),
-                    payment.globalTransactionId());
+            sessions.recordPaymentStatus(payment);
             session = sessions.findById(sessionId, user.getUsername());
             if (session.getStatus() != rs.sep.parking.session.ParkingSessionStatus.WAITING_FOR_PAYMENT) {
                 redirect.addFlashAttribute("message", "Status parking naloga je ažuriran.");
@@ -170,7 +170,7 @@ public class ParkingController {
         try {
             session = sessions.findByOrderId(merchantOrderId, user.getUsername());
             PspClient.PaymentStatus payment = psp.statusByOrder(merchantOrderId);
-            sessions.recordPaymentStatus(merchantOrderId, payment.status(), payment.globalTransactionId());
+            sessions.recordPaymentStatus(payment);
             session = sessions.findByOrderId(merchantOrderId, user.getUsername());
         } catch (RestClientException e) {
             model.addAttribute("error", "Status plaćanja trenutno nije dostupan. Parking sesija će se aktivirati "

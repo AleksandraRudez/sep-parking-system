@@ -35,6 +35,13 @@ public class PspClient {
                 .body(InitResponse.class);
     }
 
+    public PaymentStatus statusByOrder(String merchantOrderId) {
+        return restClient.get()
+                .uri(uri -> uri.path("/api/v1/payments").queryParam("merchantOrderId", merchantOrderId).build())
+                .retrieve()
+                .body(PaymentStatus.class);
+    }
+
     public record InitResponse(String paymentId, String paymentUrl, String status) {
     }
 

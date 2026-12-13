@@ -16,6 +16,12 @@ if (form) {
             submit.disabled = true;
             return;
         }
+        // Isto pravilo proverava i server (ParkingPricing)
+        if (minutes % 15 !== 0) {
+            estimate.textContent = "Trajanje mora biti u koracima od 15 minuta (15, 30, 45, ...).";
+            submit.disabled = true;
+            return;
+        }
 
         submit.disabled = true;
         estimate.textContent = "Računanje cene...";
@@ -40,4 +46,30 @@ if (form) {
     zone.addEventListener("change", updateEstimate);
     duration.addEventListener("input", updateEstimate);
     updateEstimate();
+}
+
+// Vreme preostalo do isteka aktivne parking sesije; osvezava se na svakih 15 s bez ponovnog ucitavanja stranice.
+const remainingLabels = document.querySelectorAll(".remaining[data-expires-at]");
+
+function formatRemaining(milliseconds) {
+    const totalMinutes = Math.ceil(milliseconds / 60000);
+    if (totalMinutes <= 1) return "ističe za manje od minut";
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (hours === 0) return `ističe za ${minutes} min`;
+    return minutes === 0 ? `ističe za ${hours} h` : `ističe za ${hours} h ${minutes} min`;
+}
+
+function updateRemaining() {
+    const now = Date.now();
+    remainingLabels.forEach((label) => {
+        const left = Number(label.dataset.expiresAt) - now;
+        label.textContent = left > 0 ? `(${formatRemaining(left)})` : "(istekla, osvežite stranicu)";
+        label.classList.toggle("soon", left > 0 && left <= 5 * 60000);
+    });
+}
+
+if (remainingLabels.length > 0) {
+    updateRemaining();
+    setInterval(updateRemaining, 15000);
 }

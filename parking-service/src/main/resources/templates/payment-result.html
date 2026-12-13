@@ -19,8 +19,10 @@
         </p>
         <p th:if="${parkingSession.status.name() == 'ACTIVE'}">
             Parking sesija je aktivna do
-            <strong th:text="${parkingSession.expiresAt}"></strong>.
+            <strong th:text="${#temporals.format(parkingSession.expiresAt.atZone(timeZone), 'dd.MM.yyyy. HH:mm')}"></strong>
+            <span class="remaining" th:attr="data-expires-at=${parkingSession.expiresAt.toEpochMilli()}"></span>
         </p>
+        <p>Iznos: <strong th:text="|${parkingSession.amount} ${parkingSession.currency}|"></strong></p>
         <p class="muted" th:if="${parkingSession.status.name() == 'WAITING_FOR_PAYMENT'}">
             Čeka se potvrda plaćanja. Sesija nije aktivna dok PSP ne potvrdi uplatu.
         </p>
@@ -31,5 +33,6 @@
     </div>
     <a class="button link-button" th:href="@{/}">Nazad na parking</a>
 </main>
+<script th:src="@{/assets/parking.js}" defer></script>
 </body>
 </html>

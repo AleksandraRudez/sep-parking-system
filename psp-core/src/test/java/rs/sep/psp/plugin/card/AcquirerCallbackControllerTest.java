@@ -35,7 +35,7 @@ class AcquirerCallbackControllerTest {
         var response = controller.callback(body, timestamp, signer.sign(timestamp, body));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(payments).complete(eq("QR"), eq("BANK-1"), eq("765432"),
+        verify(payments).complete(eq("QR"), eq("BANK-1"), eq("765432"), eq("ACQ-1001"),
                 argThat(outcome -> outcome.status().name().equals("SUCCESS")
                         && "GT-1".equals(outcome.globalTransactionId())));
     }

@@ -42,9 +42,13 @@ paths:
                   status: { $ref: '#/components/schemas/TransactionStatus' }
         '401': { description: Pogresan MERCHANT_ID ili API kljuc }
     get:
-      summary: Status po MERCHANT_ORDER_ID (rezerva kada webhook ne stigne)
+      summary: Status po MERCHANT_ORDER_ID ili GLOBAL_TRANSACTION_ID (rezerva kada webhook ne stigne)
+      description: |
+        Salje se tacno jedan od parametara. GLOBAL_TRANSACTION_ID je ID koji je dodelila banka (tacka 6b
+        specifikacije). Prodavac vidi samo svoje transakcije; za tudju je odgovor 404, kao da ne postoji.
       parameters:
-        - { in: query, name: merchantOrderId, required: true, schema: { type: string } }
+        - { in: query, name: merchantOrderId, required: false, schema: { type: string } }
+        - { in: query, name: globalTransactionId, required: false, schema: { type: string } }
       responses:
         '200':
           description: Trenutni status
