@@ -32,7 +32,7 @@ public class PaymentFormController {
     public String form(@PathVariable UUID id, Model model) {
         return service.usableSession(id)
                 .map(session -> showForm(session, Map.of(), null, model))
-                .orElseGet(() -> message(UNAVAILABLE, null, model));
+                .orElseGet(() -> unavailable(UNAVAILABLE, id, model));
     }
 
     @PostMapping("/{id}")
@@ -41,8 +41,8 @@ public class PaymentFormController {
         return switch (result) {
             case PaymentResult.Invalid invalid -> service.usableSession(id)
                     .map(session -> showForm(session, invalid.errors(), form, model))
-                    .orElseGet(() -> message(UNAVAILABLE, null, model));
-            case PaymentResult.Unavailable unavailable -> message(unavailable.message(), null, model);
+                    .orElseGet(() -> unavailable(UNAVAILABLE, id, model));
+            case PaymentResult.Unavailable unavailable -> unavailable(unavailable.message(), id, model);
             case PaymentResult.Processed processed -> {
                 model.addAttribute("success", processed.status() == PaymentSessionStatus.SUCCESS);
                 yield message(processed.message(), processed.returnUrl(), model);
@@ -58,6 +58,11 @@ public class PaymentFormController {
         model.addAttribute("holderName", form == null ? "" : form.holderName());
         model.addAttribute("expiry", form == null ? "" : form.expiry());
         return "payment-form";
+    }
+
+    /** Forma vise ne vazi; kupac se vraca na PSP, koji od banke saznaje konacan ishod. */
+    private String unavailable(String message, UUID id, Model model) {
+        return message(message, service.returnUrlFor(id).orElse(null), model);
     }
 
     private String message(String message, String returnUrl, Model model) {

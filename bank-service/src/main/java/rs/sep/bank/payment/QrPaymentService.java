@@ -59,7 +59,8 @@ public class QrPaymentService {
         IpsQrCodeService.QrCode qr = qrCodes.create(session);
         return Optional.of(new QrPage(session.getId(), session.getMerchant().getName(), qr.amountRsd(),
                 qr.recipientName(), qr.accountNumber(), qr.payload(), qrCodes.imageDataUri(qr.payload()),
-                props.mobileAppUrl(), session.getExpiresAt()));
+                props.mobileAppUrl(), session.getExpiresAt(), session.getAmount(), session.getCurrency(),
+                session.getRateToRsd()));
     }
 
     public QrPreview preview(String payload) {
@@ -149,9 +150,18 @@ public class QrPaymentService {
         };
     }
 
+    /**
+     * @param originalAmount  iznos u valuti prodavca
+     * @param rateToRsd       kurs po kome je iznos preracunat u RSD (null ako nije zakljucan)
+     */
     public record QrPage(UUID paymentId, String merchantName, BigDecimal amountRsd, String recipientName,
                          String recipientAccount, String payload, String imageDataUri, String mobileAppUrl,
-                         Instant expiresAt) {
+                         Instant expiresAt, BigDecimal originalAmount, String originalCurrency,
+                         BigDecimal rateToRsd) {
+
+        public boolean converted() {
+            return !"RSD".equals(originalCurrency);
+        }
     }
 
     public record QrPreview(UUID paymentId, String merchantName, String recipientAccount, String recipientName,

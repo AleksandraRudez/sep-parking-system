@@ -51,7 +51,9 @@ public class IpsQrCodeService {
             throw new BankException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Naziv primaoca ne moze da se koristi u NBS IPS QR kodu");
         }
-        BigDecimal amount = exchange.convert(session.getAmount(), session.getCurrency(), "RSD")
+        // Iznos u RSD je zakljucan pri kreiranju naloga, pa se QR kod ne menja kada se kurs promeni
+        BigDecimal amount = (session.getAmountRsd() != null ? session.getAmountRsd()
+                : exchange.convert(session.getAmount(), session.getCurrency(), "RSD"))
                 .setScale(2, RoundingMode.HALF_UP);
         if (amount.signum() <= 0 || amount.compareTo(new BigDecimal("999999999999.99")) > 0) {
             throw new BankException(HttpStatus.UNPROCESSABLE_ENTITY,

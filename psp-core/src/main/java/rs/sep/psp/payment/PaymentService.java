@@ -209,6 +209,22 @@ public class PaymentService {
         return t.getStatus() == TransactionStatus.PENDING ? Optional.empty() : Optional.of(resultUrl(t));
     }
 
+    /**
+     * Kupac je ponovo otvorio stranicu placanja koje je vec zapoceto (npr. zatvorio je tab banke, pa je iz
+     * parking aplikacije ponovo kliknuo "Plati"). PSP pita servis za placanje za ishod; ako je forma u banci
+     * istekla, transakcija postaje FAILED i kupac odlazi na FAILED_URL umesto da ostane zaglavljen.
+     *
+     * @return adresa stranice prodavca, ili prazno ako placanje jos traje
+     */
+    public Optional<URI> refreshPending(UUID paymentId) {
+        PaymentTransaction t = transactions.findById(paymentId)
+                .orElseThrow(() -> BusinessException.notFound("Placanje ne postoji"));
+        if (t.getStatus() != TransactionStatus.PENDING || t.getExternalPaymentId() == null) {
+            return Optional.empty();
+        }
+        return handleReturn(t.getPaymentMethod(), t.getExternalPaymentId());
+    }
+
     @Transactional(readOnly = true)
     public URI resultUrl(UUID paymentId) {
         return resultUrl(transactions.findWithMerchant(paymentId)

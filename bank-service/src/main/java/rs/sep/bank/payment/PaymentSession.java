@@ -48,6 +48,12 @@ public class PaymentSession {
     @JoinColumn(name = "payer_account_id")
     private Account payerAccount;
 
+    /** Kurs valute naloga u RSD u trenutku kreiranja naloga. */
+    private BigDecimal rateToRsd;
+
+    /** Iznos naloga u RSD po tom kursu; koristi se za IPS QR kod. */
+    private BigDecimal amountRsd;
+
     private String cardLast4;
     private BigDecimal debitedAmount;
     private String debitedCurrency;
@@ -78,6 +84,11 @@ public class PaymentSession {
         this.expiresAt = expiresAt;
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    public void lockExchangeRate(BigDecimal rateToRsd) {
+        this.rateToRsd = rateToRsd;
+        this.amountRsd = amount.multiply(rateToRsd).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     public boolean isUsable(Instant now) {
@@ -136,6 +147,8 @@ public class PaymentSession {
     public Instant getPspTimestamp() { return pspTimestamp; }
     public PaymentSessionStatus getStatus() { return status; }
     public Instant getExpiresAt() { return expiresAt; }
+    public BigDecimal getRateToRsd() { return rateToRsd; }
+    public BigDecimal getAmountRsd() { return amountRsd; }
     public String getCardLast4() { return cardLast4; }
     public BigDecimal getDebitedAmount() { return debitedAmount; }
     public String getDebitedCurrency() { return debitedCurrency; }

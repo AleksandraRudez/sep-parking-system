@@ -209,6 +209,39 @@ class PaymentServiceTest {
         assertThat(service.handleReturn("CARD", "BANK-1")).isEmpty();
     }
 
+    @Test
+    void reopeningAbandonedPaymentFailsItWhenBankFormExpired() {
+        // Kupac je zatvorio tab banke; forma je istekla, pa banka javlja EXPIRED (PSP: FAILED)
+        PaymentTransaction t = transaction();
+        t.startPayment("CARD", "000001", NOW);
+        t.assignExternalPaymentId("BANK-1");
+        when(transactions.findById(t.getId())).thenReturn(Optional.of(t));
+        when(transactions.findByPaymentMethodAndExternalPaymentId("CARD", "BANK-1")).thenReturn(Optional.of(t));
+        when(transactions.findWithMerchant(t.getId())).thenReturn(Optional.of(t));
+        when(transactions.findByExternalIdForUpdate("CARD", "BANK-1")).thenReturn(Optional.of(t));
+        when(cardPlugin.checkStatus(t)).thenReturn(Optional.of(new PaymentOutcome(TransactionStatus.FAILED, null, NOW)));
+
+        Optional<URI> url = service.refreshPending(t.getId());
+
+        assertThat(t.getStatus()).isEqualTo(TransactionStatus.FAILED);
+        assertThat(url).hasValueSatisfying(u -> assertThat(u.toString()).startsWith("https://shop/failed"));
+        verify(events).publishEvent(new PaymentCompletedEvent(t.getId()));
+    }
+
+    @Test
+    void reopeningPaymentStillInProgressKeepsBuyerWaiting() {
+        PaymentTransaction t = transaction();
+        t.startPayment("CARD", "000001", NOW);
+        t.assignExternalPaymentId("BANK-1");
+        when(transactions.findById(t.getId())).thenReturn(Optional.of(t));
+        when(transactions.findByPaymentMethodAndExternalPaymentId("CARD", "BANK-1")).thenReturn(Optional.of(t));
+        when(transactions.findWithMerchant(t.getId())).thenReturn(Optional.of(t));
+        when(cardPlugin.checkStatus(t)).thenReturn(Optional.empty());
+
+        assertThat(service.refreshPending(t.getId())).isEmpty();
+        assertThat(t.getStatus()).isEqualTo(TransactionStatus.PENDING);
+    }
+
     private PaymentTransaction transaction() {
         return new PaymentTransaction(merchant, "ORDER-1", NOW, new BigDecimal("200.00"), "RSD", NOW.plusSeconds(1800));
     }
