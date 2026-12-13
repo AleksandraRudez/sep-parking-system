@@ -4,6 +4,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
@@ -38,12 +39,18 @@ public class ParkingController {
         this.psp = psp;
     }
 
+    /** Broj parking sesija po stranici istorije. */
+    private static final int PAGE_SIZE = 10;
+
     @GetMapping("/")
-    public String home(@AuthenticationPrincipal UserDetails user, Model model) {
+    public String home(@AuthenticationPrincipal UserDetails user, @RequestParam(defaultValue = "0") int page,
+                       Model model) {
         model.addAttribute("email", user.getUsername());
         model.addAttribute("zones", zones.findAllByActiveTrueOrderByCode());
         model.addAttribute("vehicles", sessions.vehiclesFor(user.getUsername()));
-        model.addAttribute("sessions", sessions.sessionsFor(user.getUsername()));
+        Page<ParkingSession> sessionPage = sessions.sessionsFor(user.getUsername(), page, PAGE_SIZE);
+        model.addAttribute("sessionPage", sessionPage);
+        model.addAttribute("sessions", sessionPage.getContent());
         return "index";
     }
 
@@ -116,12 +123,12 @@ public class ParkingController {
 
     @PostMapping("/parking-sessions")
     public String createSession(@AuthenticationPrincipal UserDetails user,
-                                @RequestParam UUID vehicleId,
+                                @RequestParam String licensePlate,
                                 @RequestParam String zoneCode,
                                 @RequestParam int durationMinutes,
                                 RedirectAttributes redirect) {
         try {
-            ParkingSession session = sessions.createPendingSession(user.getUsername(), vehicleId, zoneCode,
+            ParkingSession session = sessions.createPendingSession(user.getUsername(), licensePlate, zoneCode,
                     durationMinutes);
             ParkingSession initialized = sessions.initializePayment(session.getId(), user.getUsername(), psp);
             return "redirect:" + initialized.getPaymentUrl();
@@ -151,7 +158,7 @@ public class ParkingController {
         try {
             session = sessions.findByOrderId(merchantOrderId, user.getUsername());
             PspClient.PaymentStatus payment = psp.statusByOrder(merchantOrderId);
-            sessions.recordPaymentStatus(merchantOrderId, payment.status());
+            sessions.recordPaymentStatus(merchantOrderId, payment.status(), payment.globalTransactionId());
             session = sessions.findByOrderId(merchantOrderId, user.getUsername());
         } catch (RestClientException e) {
             model.addAttribute("error", "Status plaćanja trenutno nije dostupan. Parking sesija će se aktivirati "

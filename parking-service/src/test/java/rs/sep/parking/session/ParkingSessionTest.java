@@ -16,6 +16,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ParkingSessionTest {
 
     @Test
+    void storesGlobalTransactionIdFromSuccessfulPayment() {
+        Instant createdAt = Instant.parse("2026-12-01T10:00:00Z");
+        ParkingSession session = newSession(createdAt);
+
+        assertFalse(session.recordPayment("PENDING", null, createdAt.plusSeconds(10)));
+        assertNull(session.getGlobalTransactionId());
+        assertTrue(session.recordPayment("SUCCESS", "GT-123", createdAt.plusSeconds(30)));
+        assertEquals("GT-123", session.getGlobalTransactionId());
+    }
+
+    @Test
     void activatesOnceOnlyAfterSuccessfulPayment() {
         Instant createdAt = Instant.parse("2026-12-01T10:00:00Z");
         Instant paidAt = createdAt.plusSeconds(30);

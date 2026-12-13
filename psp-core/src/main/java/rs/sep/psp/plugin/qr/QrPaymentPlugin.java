@@ -38,7 +38,7 @@ public class QrPaymentPlugin implements PaymentPlugin {
         }
         AcquirerClient.CreatePaymentResponse response = acquirer.createQrPayment(merchantId,
                 transaction.getAmount(), transaction.getCurrency(), transaction.getStan(),
-                transaction.getPspTimestamp());
+                transaction.getPspTimestamp(), transaction.getExpiresAt());
         return new PaymentStart(response.paymentId(), response.paymentUrl());
     }
 

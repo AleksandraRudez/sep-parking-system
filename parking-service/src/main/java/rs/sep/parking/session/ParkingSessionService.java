@@ -1,5 +1,7 @@
 package rs.sep.parking.session;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import rs.sep.parking.account.ParkingAccount;
@@ -12,6 +14,7 @@ import rs.sep.parking.zone.ParkingZoneRepository;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -41,19 +44,25 @@ public class ParkingSessionService {
     @Transactional
     public ParkingVehicle addVehicle(String email, String rawLicensePlate) {
         ParkingAccount account = account(email);
-        String licensePlate = rawLicensePlate.trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", "");
-        if (!licensePlate.matches("[A-Z0-9-]{2,12}")) {
-            throw new IllegalArgumentException("Registracija mora imati 2-12 slova, cifara ili crtica.");
-        }
+        String licensePlate = normalizePlate(rawLicensePlate);
         if (vehicles.existsByAccountIdAndLicensePlate(account.getId(), licensePlate)) {
             throw new IllegalArgumentException("Ovo vozilo je već dodato na vaš nalog.");
         }
         return vehicles.save(new ParkingVehicle(account, licensePlate, clock.instant()));
     }
 
+    /**
+     * Kupovina parkinga: registarska oznaka se unosi direktno (npr. placa se za tudji auto). Ako vozilo jos nije
+     * na nalogu, dodaje se automatski, pa korisnik ne mora prvo posebno da ga cuva.
+     */
     @Transactional
-    public ParkingSession createPendingSession(String email, UUID vehicleId, String zoneCode, int durationMinutes) {
+    public ParkingSession createPendingSession(String email, String rawLicensePlate, String zoneCode,
+                                              int durationMinutes) {
         ParkingAccount account = account(email);
+        String licensePlate = normalizePlate(rawLicensePlate);
+        UUID vehicleId = vehicles.findByAccountIdAndLicensePlate(account.getId(), licensePlate)
+                .orElseGet(() -> vehicles.saveAndFlush(new ParkingVehicle(account, licensePlate, clock.instant())))
+                .getId();
         ParkingVehicle vehicle = vehicles.findByIdAndAccountEmailForUpdate(vehicleId, email)
                 .orElseThrow(() -> new IllegalArgumentException("Izabrano vozilo nije na vašem nalogu."));
         ParkingZone zone = zones.findByCodeAndActiveTrue(zoneCode)
@@ -98,9 +107,20 @@ public class ParkingSessionService {
 
     @Transactional
     public void recordPaymentStatus(String merchantOrderId, String paymentStatus) {
+        recordPaymentStatus(merchantOrderId, paymentStatus, null);
+    }
+
+    @Transactional
+    public boolean recordPaymentStatus(String merchantOrderId, String paymentStatus, String globalTransactionId) {
         ParkingSession session = sessions.findByMerchantOrderIdForUpdate(merchantOrderId)
                 .orElseThrow(() -> new IllegalArgumentException("Parking nalog nije pronađen."));
-        session.recordPayment(paymentStatus, clock.instant());
+        return session.recordPayment(paymentStatus, globalTransactionId, clock.instant());
+    }
+
+    /** Parking nalozi kojima je placanje pokrenuto pre vise od {@code olderThan}, a ishod jos nije stigao. */
+    @Transactional(readOnly = true)
+    public List<String> ordersWaitingForPayment(Duration olderThan) {
+        return sessions.findOrderIdsWaitingForPaymentSince(clock.instant().minus(olderThan));
     }
 
     @Transactional(readOnly = true)
@@ -113,6 +133,24 @@ public class ParkingSessionService {
         List<ParkingSession> accountSessions = sessions.findAllByAccountEmailOrderByCreatedAtDesc(email);
         accountSessions.forEach(session -> session.expireIfPast(clock.instant()));
         return accountSessions;
+    }
+
+    /** Jedna stranica istorije parking sesija (stranice se broje od 0). */
+    @Transactional
+    public Page<ParkingSession> sessionsFor(String email, int page, int size) {
+        Page<ParkingSession> result = sessions.findByAccountEmailOrderByCreatedAtDesc(email,
+                PageRequest.of(Math.max(page, 0), size));
+        result.forEach(session -> session.expireIfPast(clock.instant()));
+        return result;
+    }
+
+    private static String normalizePlate(String rawLicensePlate) {
+        String licensePlate = rawLicensePlate == null ? ""
+                : rawLicensePlate.trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", "");
+        if (!licensePlate.matches("[A-Z0-9-]{2,12}")) {
+            throw new IllegalArgumentException("Registracija mora imati 2-12 slova, cifara ili crtica.");
+        }
+        return licensePlate;
     }
 
     private ParkingAccount account(String email) {

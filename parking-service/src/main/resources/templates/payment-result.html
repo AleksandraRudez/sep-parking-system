@@ -14,6 +14,9 @@
     <div th:if="${parkingSession}">
         <p>Parking nalog: <strong th:text="${parkingSession.merchantOrderId}"></strong></p>
         <p>Status: <strong th:text="${parkingSession.status.displayName}"></strong></p>
+        <p class="muted" th:if="${parkingSession.globalTransactionId != null}">
+            ID transakcije: <span th:text="${parkingSession.globalTransactionId}"></span>
+        </p>
         <p th:if="${parkingSession.status.name() == 'ACTIVE'}">
             Parking sesija je aktivna do
             <strong th:text="${parkingSession.expiresAt}"></strong>.

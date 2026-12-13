@@ -17,10 +17,11 @@ public record BankProperties(String publicUrl, Duration paymentUrlTtl, String ca
                              Map<String, BigDecimal> exchangeRates) {
 
     /**
+     * @param id           oznaka PSP-a kome pripada hmacSecret (proverava se da li PSP zastupa prodavca)
      * @param callbackUrl  PSP endpoint na koji banka javlja ishod placanja
      * @param returnUrl    PSP stranica na koju se kupac vraca posle karticnog placanja
      * @param qrReturnUrl  PSP stranica na koju se kupac vraca posle QR placanja
      */
-    public record Psp(String hmacSecret, String callbackUrl, String returnUrl, String qrReturnUrl) {
+    public record Psp(String id, String hmacSecret, String callbackUrl, String returnUrl, String qrReturnUrl) {
     }
 }

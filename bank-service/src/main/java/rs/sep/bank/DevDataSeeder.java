@@ -11,6 +11,7 @@ import rs.sep.bank.account.Account;
 import rs.sep.bank.account.AccountRepository;
 import rs.sep.bank.account.MobileUser;
 import rs.sep.bank.account.MobileUserRepository;
+import rs.sep.bank.config.BankProperties;
 import rs.sep.bank.card.Card;
 import rs.sep.bank.card.CardBrand;
 import rs.sep.bank.card.CardRepository;
@@ -36,9 +37,12 @@ public class DevDataSeeder implements ApplicationRunner {
     private final CardSecrets secrets;
     private final MobileUserRepository mobileUsers;
     private final PasswordEncoder passwordEncoder;
+    private final String pspId;
 
     public DevDataSeeder(AccountRepository accounts, CardRepository cards, AcquirerMerchantRepository merchants,
-                         CardSecrets secrets, MobileUserRepository mobileUsers, PasswordEncoder passwordEncoder) {
+                         CardSecrets secrets, MobileUserRepository mobileUsers, PasswordEncoder passwordEncoder,
+                         BankProperties props) {
+        this.pspId = props.psp().id();
         this.accounts = accounts;
         this.cards = cards;
         this.merchants = merchants;
@@ -56,6 +60,8 @@ public class DevDataSeeder implements ApplicationRunner {
         seedMobileUser("petar", "petar123", "265-0000000000001-11");
         seedMobileUser("ana", "ana123", "265-0000000000002-22");
         seedMobileUser("marko", "marko123", "265-0000000000003-33");
+        // Petar ima i devizni (EUR) racun: QR placanje je moguce samo sa dinarskog
+        seedExtraAccount("petar", "265-0000000000011-81", "Petar Petrovic", "EUR", "500.00");
     }
 
     private void seedCardsAndMerchants() {
@@ -67,9 +73,9 @@ public class DevDataSeeder implements ApplicationRunner {
                 account("265-0000000000003-33", "Marko Markovic", "20000.00"));
 
         merchants.save(new AcquirerMerchant("ACQ-1001", "Parking Servis d.o.o.",
-                account("265-0000000001001-44", "Parking Servis d.o.o.", "0.00")));
+                account("265-0000000001001-44", "Parking Servis d.o.o.", "0.00"), pspId));
         merchants.save(new AcquirerMerchant("ACQ-1002", "Demo Shop d.o.o.",
-                account("265-0000000001002-55", "Demo Shop d.o.o.", "0.00")));
+                account("265-0000000001002-55", "Demo Shop d.o.o.", "0.00"), pspId));
         log.info("Upisani test racuni, kartice i prodavci");
     }
 
@@ -79,7 +85,18 @@ public class DevDataSeeder implements ApplicationRunner {
         }
         Account account = accounts.findByAccountNumber(accountNumber)
                 .orElseThrow(() -> new IllegalStateException("Test racun za mobilno bankarstvo ne postoji"));
-        mobileUsers.save(new MobileUser(username, passwordEncoder.encode(password), account));
+        MobileUser user = mobileUsers.save(new MobileUser(username, passwordEncoder.encode(password)));
+        account.assignToMobileUser(user.getId());
+    }
+
+    private void seedExtraAccount(String username, String number, String owner, String currency, String balance) {
+        if (accounts.findByAccountNumber(number).isPresent()) {
+            return;
+        }
+        mobileUsers.findByUsername(username).ifPresent(user -> {
+            Account account = accounts.save(new Account(number, owner, currency, new BigDecimal(balance)));
+            account.assignToMobileUser(user.getId());
+        });
     }
 
     private Account account(String number, String owner, String balance) {

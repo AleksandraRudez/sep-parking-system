@@ -245,4 +245,53 @@ class PaymentServiceTest {
     private PaymentTransaction transaction() {
         return new PaymentTransaction(merchant, "ORDER-1", NOW, new BigDecimal("200.00"), "RSD", NOW.plusSeconds(1800));
     }
+
+    private PaymentTransaction pendingCardPayment(Instant expiresAt) {
+        PaymentTransaction t = new PaymentTransaction(merchant, "ORDER-9", NOW, new BigDecimal("100.00"), "RSD",
+                expiresAt);
+        t.startPayment("CARD", "000009", NOW);
+        when(transactions.findPendingIdsNotUpdatedSince(any())).thenReturn(List.of(t.getId()));
+        when(transactions.findWithMerchant(t.getId())).thenReturn(Optional.of(t));
+        when(transactions.findByIdForUpdate(t.getId())).thenReturn(Optional.of(t));
+        return t;
+    }
+
+    @Test
+    void reconciliationCompletesPaymentWhenCallbackNeverArrived() {
+        PaymentTransaction t = pendingCardPayment(NOW.plusSeconds(600));
+        when(cardPlugin.checkStatus(t)).thenReturn(Optional.of(
+                new PaymentOutcome(TransactionStatus.SUCCESS, "GT-1", NOW)));
+
+        assertThat(service.reconcilePending(Duration.ofSeconds(30))).isEqualTo(1);
+
+        assertThat(t.getStatus()).isEqualTo(TransactionStatus.SUCCESS);
+        assertThat(t.getGlobalTransactionId()).isEqualTo("GT-1");
+        assertThat(t.getWebhookStatus()).isEqualTo(WebhookStatus.PENDING);
+        verify(events).publishEvent(new PaymentCompletedEvent(t.getId()));
+    }
+
+    @Test
+    void reconciliationNeverClosesPaymentThatTheBankIsStillProcessing() {
+        PaymentTransaction t = pendingCardPayment(NOW.minusSeconds(600));
+        when(cardPlugin.checkStatus(t)).thenReturn(Optional.empty());
+
+        assertThat(service.reconcilePending(Duration.ofSeconds(30))).isZero();
+
+        assertThat(t.getStatus()).isEqualTo(TransactionStatus.PENDING);
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void expiredCheckoutIsClosedAndMerchantNotificationIsQueued() {
+        PaymentTransaction t = new PaymentTransaction(merchant, "ORDER-8", NOW, new BigDecimal("100.00"), "RSD",
+                NOW.minusSeconds(1));
+        when(transactions.findExpiredCheckoutIds(NOW)).thenReturn(List.of(t.getId()));
+        when(transactions.findByIdForUpdate(t.getId())).thenReturn(Optional.of(t));
+
+        assertThat(service.expireAbandonedCheckouts()).isEqualTo(1);
+
+        assertThat(t.getStatus()).isEqualTo(TransactionStatus.EXPIRED);
+        assertThat(t.getWebhookStatus()).isEqualTo(WebhookStatus.PENDING);
+        verify(events).publishEvent(new PaymentCompletedEvent(t.getId()));
+    }
 }

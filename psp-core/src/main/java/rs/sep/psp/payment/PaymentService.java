@@ -7,6 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.util.UriComponentsBuilder;
 import rs.sep.psp.common.BusinessException;
 import rs.sep.psp.merchant.Merchant;
@@ -33,6 +34,9 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 /** Zivotni ciklus PSP transakcije, zajednicki za sve nacine placanja. */
 @Service
 public class PaymentService {
+
+    /** Koliko se posle roka ceka pre nego sto se placanje za koje servis ne zna proglasi greskom. */
+    private static final Duration UNKNOWN_PAYMENT_GRACE = Duration.ofMinutes(2);
 
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
 
@@ -223,6 +227,71 @@ public class PaymentService {
             return Optional.empty();
         }
         return handleReturn(t.getPaymentMethod(), t.getExternalPaymentId());
+    }
+
+    /**
+     * Zatvara transakcije u kojima kupac nije izabrao nacin placanja do isteka roka (EXPIRED) i zakazuje
+     * obavestenje prodavca. Ovde PSP sme sam da zatvori transakciju jer placanje nije ni poslato servisu.
+     *
+     * @return broj zatvorenih transakcija
+     */
+    public int expireAbandonedCheckouts() {
+        Instant now = clock.instant();
+        int expired = 0;
+        for (UUID id : transactions.findExpiredCheckoutIds(now)) {
+            Boolean changed = tx.execute(status -> {
+                PaymentTransaction t = transactions.findByIdForUpdate(id).orElseThrow();
+                if (!t.isExpired(clock.instant())) {
+                    return false;
+                }
+                t.expire();
+                events.publishEvent(new PaymentCompletedEvent(t.getId()));
+                return true;
+            });
+            if (Boolean.TRUE.equals(changed)) {
+                log.info("Transakcija {} je istekla: kupac nije izabrao nacin placanja", id);
+                expired++;
+            }
+        }
+        return expired;
+    }
+
+    /**
+     * Rekoncilijacija: za placanja koja cekaju ishod duze od {@code olderThan}, PSP sam pita servis za placanje
+     * (preko plug-ina) za status, za slucaj da callback nije stigao. PSP nikad sam ne proglasava neuspeh dok
+     * servis kaze da placanje jos traje; tek ako servis za transakciju uopste ne zna, a rok je davno prosao,
+     * transakcija dobija ERROR.
+     *
+     * @return broj transakcija koje su ovim dobile konacan ishod
+     */
+    public int reconcilePending(Duration olderThan) {
+        Instant now = clock.instant();
+        int resolved = 0;
+        for (UUID id : transactions.findPendingIdsNotUpdatedSince(now.minus(olderThan))) {
+            PaymentTransaction t = transactions.findWithMerchant(id).orElseThrow();
+            Optional<PaymentPlugin> plugin = plugins.find(t.getPaymentMethod());
+            if (plugin.isEmpty()) {
+                continue;
+            }
+            try {
+                Optional<PaymentOutcome> outcome = plugin.get().checkStatus(t);
+                if (outcome.isPresent()) {
+                    completeAndPublish(id, outcome.get());
+                    log.info("Rekoncilijacija: transakcija {} zavrsena kao {}", id, outcome.get().status());
+                    resolved++;
+                }
+            } catch (HttpClientErrorException.NotFound e) {
+                // Servis nikad nije primio placanje (npr. PSP je pao izmedju PENDING i poziva banke)
+                if (now.isAfter(t.getExpiresAt().plus(UNKNOWN_PAYMENT_GRACE))) {
+                    completeAndPublish(id, new PaymentOutcome(TransactionStatus.ERROR, null, null));
+                    log.warn("Rekoncilijacija: servis ne zna za transakciju {}, oznacena kao ERROR", id);
+                    resolved++;
+                }
+            } catch (RuntimeException e) {
+                log.warn("Rekoncilijacija transakcije {} nije uspela: {}", id, e.getMessage());
+            }
+        }
+        return resolved;
     }
 
     @Transactional(readOnly = true)

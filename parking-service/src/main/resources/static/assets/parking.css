@@ -46,6 +46,7 @@ button:hover, .button:hover { background: #0e548c; }
 .secondary:hover { background: #d7e9f8; }
 .link-button { display: inline-flex; align-items: center; margin-top: 1rem; text-decoration: none; }
 .muted { color: #607087; }
+.pagination { display: flex; gap: .8rem; align-items: center; justify-content: center; margin-top: 1rem; }
 .notice { padding: .75rem 1rem; border-radius: 6px; background: #e8f2fb; }
 .notice.error { color: #8d2424; background: #fcecec; }
 .notice.success { color: #1d683d; background: #e8f7ed; }

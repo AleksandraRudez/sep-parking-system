@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 @Service
@@ -66,12 +67,15 @@ public class PaymentSessionService {
     /**
      * PSP trazi formu za placanje (koraci 2-3 u specifikaciji). Isti zahtev (MERCHANT_ID + STAN + PSP_TIMESTAMP)
      * vraca istu formu, pa ponovljen zahtev PSP-a ne pravi novu.
+     *
+     * @param pspId         PSP koji salje zahtev; mora da zastupa prodavca
+     * @param pspExpiresAt  rok PSP transakcije; forma ne vazi duze od njega (null: samo rok banke)
+     * @param method        CARD ili QR
      */
     @Transactional
-    public PaymentSession create(String merchantId, BigDecimal amount, String currency, String stan,
-                                 Instant pspTimestamp) {
-        AcquirerMerchant merchant = merchants.findByMerchantId(merchantId)
-                .orElseThrow(() -> new BankException(BAD_REQUEST, "Nepoznat MERCHANT_ID"));
+    public PaymentSession create(String pspId, String merchantId, BigDecimal amount, String currency, String stan,
+                                 Instant pspTimestamp, Instant pspExpiresAt, String method) {
+        AcquirerMerchant merchant = representedMerchant(pspId, merchantId);
         if (!exchange.supports(currency)) {
             throw new BankException(BAD_REQUEST, "Valuta " + currency + " nije podrzana");
         }
@@ -80,8 +84,18 @@ public class PaymentSessionService {
             return existing.get();
         }
         Instant now = clock.instant();
+        // Forma vazi najvise payment-url-ttl (10 min), a krace ako PSP transakcija istice ranije
+        Instant expiresAt = now.plus(props.paymentUrlTtl());
+        if (pspExpiresAt != null) {
+            if (!pspExpiresAt.isAfter(now)) {
+                throw new BankException(BAD_REQUEST, "Rok transakcije je vec istekao");
+            }
+            if (pspExpiresAt.isBefore(expiresAt)) {
+                expiresAt = pspExpiresAt;
+            }
+        }
         PaymentSession created = new PaymentSession(merchant, amount, currency, stan, pspTimestamp,
-                now, now.plus(props.paymentUrlTtl()));
+                now, expiresAt, method);
         created.lockExchangeRate(exchange.rateToRsd(currency));
         PaymentSession session = sessions.save(created);
         log.info("Kreirana forma za placanje {} (prodavac {}, STAN {}, kurs {} = {} RSD)", session.getId(),
@@ -131,7 +145,8 @@ public class PaymentSessionService {
 
     /** Provera statusa po MERCHANT_ID + STAN + PSP_TIMESTAMP (kada PSP nije dobio obavestenje). */
     @Transactional
-    public PaymentSession status(String merchantId, String stan, Instant pspTimestamp) {
+    public PaymentSession status(String pspId, String merchantId, String stan, Instant pspTimestamp) {
+        representedMerchant(pspId, merchantId);
         PaymentSession session = sessions.findByTrace(merchantId, stan, pspTimestamp)
                 .orElseThrow(() -> new BankException(NOT_FOUND, "Transakcija ne postoji"));
         Instant now = clock.instant();
@@ -139,6 +154,37 @@ public class PaymentSessionService {
             session.expire(now);
         }
         return session;
+    }
+
+    /**
+     * Zatvara forme koje kupac nije iskoristio dok su vazile i javlja PSP-u ishod EXPIRED, tako da PSP i
+     * prodavac saznaju za odustajanje i kada se kupac nikad ne vrati na PSP.
+     *
+     * @return broj zatvorenih formi
+     */
+    public int expireAbandoned() {
+        Instant now = clock.instant();
+        int expired = 0;
+        for (UUID id : sessions.findExpiredIds(now)) {
+            Integer changed = tx.execute(status -> sessions.expireIfUnused(id, now));
+            if (changed != null && changed == 1) {
+                PaymentSession session = sessions.findWithMerchant(id).orElseThrow();
+                log.info("Forma za placanje {} je istekla bez placanja, javlja se PSP-u", id);
+                pspNotifier.notifyOutcome(session, session.getPaymentMethod());
+                expired++;
+            }
+        }
+        return expired;
+    }
+
+    private AcquirerMerchant representedMerchant(String pspId, String merchantId) {
+        AcquirerMerchant merchant = merchants.findByMerchantId(merchantId)
+                .orElseThrow(() -> new BankException(BAD_REQUEST, "Nepoznat MERCHANT_ID"));
+        if (!merchant.isRepresentedBy(pspId)) {
+            log.warn("PSP {} nije zastupnik prodavca {}", pspId, merchantId);
+            throw new BankException(FORBIDDEN, "PSP ne zastupa ovog prodavca");
+        }
+        return merchant;
     }
 
     private PaymentSession authorize(UUID id, String pan, CardForm form, Instant now) {

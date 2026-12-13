@@ -27,6 +27,9 @@ public class Account {
     @Column(nullable = false)
     private BigDecimal reservedBalance = BigDecimal.ZERO;
 
+    /** Korisnik mobilnog bankarstva koji je vlasnik racuna (null za racune prodavaca). */
+    private Long mobileUserId;
+
     protected Account() {
     }
 
@@ -37,10 +40,15 @@ public class Account {
         this.availableBalance = availableBalance;
     }
 
+    public void assignToMobileUser(Long mobileUserId) {
+        this.mobileUserId = mobileUserId;
+    }
+
     public Long getId() { return id; }
     public String getAccountNumber() { return accountNumber; }
     public String getOwnerName() { return ownerName; }
     public String getCurrency() { return currency; }
     public BigDecimal getAvailableBalance() { return availableBalance; }
     public BigDecimal getReservedBalance() { return reservedBalance; }
+    public Long getMobileUserId() { return mobileUserId; }
 }

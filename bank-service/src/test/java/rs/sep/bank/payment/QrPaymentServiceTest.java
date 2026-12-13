@@ -33,13 +33,13 @@ class QrPaymentServiceTest {
     private final Account recipient = mock(Account.class);
     private final Account payer = mock(Account.class);
     private final BankProperties properties = new BankProperties("http://bank", Duration.ofMinutes(15), "key",
-            "http://mobile", new BankProperties.Psp("hmac", "http://psp/callback",
+            "http://mobile", new BankProperties.Psp("PSP-SEP", "hmac", "http://psp/callback",
             "http://psp/checkout/return/card", "http://psp/checkout/return/qr"),
             Map.of("RSD", BigDecimal.ONE, "EUR", new BigDecimal("117.20")));
     private final ExchangeRateService exchange = new ExchangeRateService(properties);
     private final IpsQrCodeService qrCodes = new IpsQrCodeService(exchange);
     private final PaymentSession session = new PaymentSession(
-            new AcquirerMerchant("ACQ-1001", "Parking", recipient),
+            new AcquirerMerchant("ACQ-1001", "Parking", recipient, "PSP-SEP"),
             new BigDecimal("250.00"), "RSD", "000001", NOW, NOW, NOW.plusSeconds(900));
     private QrPaymentService service;
     private String payload;
@@ -52,6 +52,7 @@ class QrPaymentServiceTest {
         when(recipient.getCurrency()).thenReturn("RSD");
         when(payer.getId()).thenReturn(42L);
         when(payer.getCurrency()).thenReturn("RSD");
+        when(accounts.findByIdAndMobileUserId(42L, 7L)).thenReturn(Optional.of(payer));
         when(sessions.findWithMerchantAndAccountByQrReference(session.getQrReference()))
                 .thenReturn(Optional.of(session));
         payload = qrCodes.create(session).payload();
@@ -66,7 +67,7 @@ class QrPaymentServiceTest {
         when(accounts.debit(42L, new BigDecimal("250.00"))).thenReturn(1);
         when(accounts.credit(99L, new BigDecimal("250.00"))).thenReturn(1);
 
-        QrPaymentService.QrPaymentResponse result = service.pay(payload, 42L);
+        QrPaymentService.QrPaymentResponse result = service.pay(payload, 7L, 42L);
 
         assertThat(result.status()).isEqualTo("SUCCESS");
         assertThat(session.getStatus()).isEqualTo(PaymentSessionStatus.SUCCESS);
@@ -80,7 +81,7 @@ class QrPaymentServiceTest {
         when(accounts.findById(42L)).thenReturn(Optional.of(payer));
         when(accounts.debit(42L, new BigDecimal("250.00"))).thenReturn(0);
 
-        QrPaymentService.QrPaymentResponse result = service.pay(payload, 42L);
+        QrPaymentService.QrPaymentResponse result = service.pay(payload, 7L, 42L);
 
         assertThat(result.status()).isEqualTo("FAILED");
         assertThat(session.getStatus()).isEqualTo(PaymentSessionStatus.FAILED);
@@ -92,11 +93,36 @@ class QrPaymentServiceTest {
     void alreadyClaimedQrCannotDebitTheBuyerAgain() {
         when(sessions.claim(session.getId(), NOW)).thenReturn(0);
 
-        assertThatThrownBy(() -> service.pay(payload, 42L))
+        assertThatThrownBy(() -> service.pay(payload, 7L, 42L))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("vec iskoriscen");
 
         verify(accounts, never()).debit(any(), any());
         verify(notifier, never()).notifyOutcome(any(), any());
+    }
+
+    @Test
+    void qrCannotBePaidFromForeignCurrencyAccount() {
+        Account eur = mock(Account.class);
+        when(eur.getId()).thenReturn(43L);
+        when(eur.getCurrency()).thenReturn("EUR");
+        when(accounts.findByIdAndMobileUserId(43L, 7L)).thenReturn(Optional.of(eur));
+
+        assertThatThrownBy(() -> service.pay(payload, 7L, 43L))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("dinarskog");
+
+        verify(sessions, never()).claim(any(), any());
+    }
+
+    @Test
+    void qrCannotBePaidFromSomeoneElsesAccount() {
+        when(accounts.findByIdAndMobileUserId(42L, 8L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.pay(payload, 8L, 42L))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("ne pripada");
+
+        verify(sessions, never()).claim(any(), any());
     }
 }

@@ -31,18 +31,19 @@ class QrPaymentPluginTest {
         when(transaction.getCurrency()).thenReturn("EUR");
         when(transaction.getStan()).thenReturn("765432");
         when(transaction.getPspTimestamp()).thenReturn(timestamp);
+        when(transaction.getExpiresAt()).thenReturn(timestamp.plusSeconds(900));
     }
 
     @Test
     void startsQrPaymentAtTheBankAndMapsTheFinalStatus() {
-        when(acquirer.createQrPayment("ACQ-1001", new BigDecimal("25.00"), "EUR", "765432", timestamp))
+        when(acquirer.createQrPayment("ACQ-1001", new BigDecimal("25.00"), "EUR", "765432", timestamp, timestamp.plusSeconds(900)))
                 .thenReturn(new AcquirerClient.CreatePaymentResponse("BANK-1", "http://bank/pay/qr/BANK-1"));
 
         PaymentStart start = plugin.start(transaction);
 
         assertThat(plugin.code()).isEqualTo("QR");
         assertThat(start).isEqualTo(new PaymentStart("BANK-1", "http://bank/pay/qr/BANK-1"));
-        verify(acquirer).createQrPayment("ACQ-1001", new BigDecimal("25.00"), "EUR", "765432", timestamp);
+        verify(acquirer).createQrPayment("ACQ-1001", new BigDecimal("25.00"), "EUR", "765432", timestamp, timestamp.plusSeconds(900));
     }
 
     @Test

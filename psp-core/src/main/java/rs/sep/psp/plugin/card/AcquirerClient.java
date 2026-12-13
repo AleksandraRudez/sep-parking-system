@@ -20,33 +20,42 @@ public class AcquirerClient {
     private final HmacSigner signer;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final String pspId;
 
     public AcquirerClient(AcquirerProperties props, RestClient.Builder builder, ObjectMapper objectMapper, Clock clock) {
         this.restClient = builder.baseUrl(props.baseUrl()).build();
         this.signer = new HmacSigner(props.hmacSecret());
         this.objectMapper = objectMapper;
         this.clock = clock;
+        this.pspId = props.pspId();
     }
 
-    /** Zahtev za dobijanje PAYMENT_URL i PAYMENT_ID (tabela 2 u specifikaciji). */
+    /**
+     * Zahtev za dobijanje PAYMENT_URL i PAYMENT_ID (tabela 2 u specifikaciji).
+     *
+     * @param expiresAt rok PSP transakcije; forma banke ne vazi duze od njega
+     */
     public CreatePaymentResponse createPayment(String merchantId, BigDecimal amount, String currency,
-                                               String stan, Instant pspTimestamp) {
-        return createPayment("/api/acquirer/payments", merchantId, amount, currency, stan, pspTimestamp);
+                                               String stan, Instant pspTimestamp, Instant expiresAt) {
+        return createPayment("/api/acquirer/payments", merchantId, amount, currency, stan, pspTimestamp, expiresAt);
     }
 
     public CreatePaymentResponse createQrPayment(String merchantId, BigDecimal amount, String currency,
-                                                 String stan, Instant pspTimestamp) {
-        return createPayment("/api/acquirer/payments/qr", merchantId, amount, currency, stan, pspTimestamp);
+                                                 String stan, Instant pspTimestamp, Instant expiresAt) {
+        return createPayment("/api/acquirer/payments/qr", merchantId, amount, currency, stan, pspTimestamp,
+                expiresAt);
     }
 
     private CreatePaymentResponse createPayment(String path, String merchantId, BigDecimal amount, String currency,
-                                                String stan, Instant pspTimestamp) {
+                                                String stan, Instant pspTimestamp, Instant expiresAt) {
         String body = toJson(Map.of(
+                "pspId", pspId,
                 "merchantId", merchantId,
                 "amount", amount,
                 "currency", currency,
                 "stan", stan,
-                "pspTimestamp", pspTimestamp.toString()));
+                "pspTimestamp", pspTimestamp.toString(),
+                "expiresAt", expiresAt.toString()));
         String timestamp = String.valueOf(clock.instant().getEpochSecond());
         return restClient.post()
                 .uri(path)
@@ -61,6 +70,7 @@ public class AcquirerClient {
     /** Provera statusa po MERCHANT_ID + STAN + PSP_TIMESTAMP, kada PSP nije dobio odgovor od banke. */
     public StatusResponse status(String merchantId, String stan, Instant pspTimestamp) {
         String body = toJson(Map.of(
+                "pspId", pspId,
                 "merchantId", merchantId,
                 "stan", stan,
                 "pspTimestamp", pspTimestamp.toString()));
