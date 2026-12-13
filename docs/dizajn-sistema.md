@@ -93,7 +93,7 @@ sequenceDiagram
   participant P as Parking Service
   participant PSP as PSP Core
   participant B as Acquirer banka
-  K->>P: POST /parking-sessions (vozilo, zona, trajanje)
+  K->>P: POST /parking-sessions (registarska oznaka, zona, trajanje)
   P->>P: obračun cene, ParkingSession WAITING_FOR_PAYMENT, merchantOrderId = PARK-uuid
   P->>PSP: [korak 1] POST /api/v1/payments, zaglavlja X-Merchant-Id i X-Api-Key, telo amount, currency, merchantOrderId, merchantTimestamp
   PSP->>PSP: provera valute i timestamp-a (±15 min), PaymentTransaction CREATED
@@ -103,8 +103,8 @@ sequenceDiagram
   PSP-->>K: samo načini plaćanja koje je prodavac aktivirao
   K->>PSP: POST /checkout/id, method=CARD
   PSP->>PSP: [korak 2] SELECT FOR UPDATE, CREATED u PENDING, novi STAN i PSP_TIMESTAMP
-  PSP->>B: POST /api/acquirer/payments (HMAC) MERCHANT_ID, AMOUNT, CURRENCY, STAN, PSP_TIMESTAMP
-  B->>B: [korak 3] provera HMAC potpisa i MERCHANT_ID, PaymentSession CREATED, važi 15 min
+  PSP->>B: POST /api/acquirer/payments (HMAC) PSP_ID, MERCHANT_ID, AMOUNT, CURRENCY, STAN, PSP_TIMESTAMP, rok transakcije
+  B->>B: [korak 3] provera HMAC potpisa, MERCHANT_ID i da li PSP zastupa prodavca, PaymentSession CREATED, važi najviše 10 min (ne duže od roka PSP transakcije)
   B-->>PSP: PAYMENT_ID, PAYMENT_URL
   PSP-->>K: redirect na PAYMENT_URL (/pay/id)
   K->>B: GET /pay/id
@@ -116,7 +116,7 @@ sequenceDiagram
   B->>B: SUCCESS, GLOBAL_TRANSACTION_ID, ACQUIRER_TIMESTAMP
   B->>PSP: [korak 6] POST /api/acquirer/callback (HMAC): status, STAN, GLOBAL_TRANSACTION_ID, ACQUIRER_TIMESTAMP
   PSP->>PSP: provera STAN-a, PENDING u SUCCESS (drugi isti callback se ignoriše)
-  PSP-)P: asinhroni webhook (HMAC), do 3 pokušaja
+  PSP-)P: asinhroni webhook (HMAC), outbox: ponavljanje 10 s, 20 s, 40 s, ... do 8 pokušaja
   P->>P: WAITING_FOR_PAYMENT u ACTIVE, početak i kraj parkiranja
   B-->>K: "Plaćanje je uspešno", povratak na PSP posle 5 s
   K->>PSP: GET /checkout/return/card?paymentId
@@ -152,25 +152,22 @@ sequenceDiagram
     B-->>K: povratak na ERROR_URL
   end
   opt Callback banke nije stigao do PSP-a
-    K->>PSP: GET /checkout/return/card?paymentId
+    Note over PSP: rekoncilijacija na 30 s (zakazani posao) ili povratak kupca na PSP
     PSP->>B: POST /api/acquirer/payments/status (HMAC) MERCHANT_ID + STAN + PSP_TIMESTAMP
     B-->>PSP: status, GLOBAL_TRANSACTION_ID
     PSP->>PSP: upis ishoda, isti kod kao za callback
-    PSP-->>K: redirect prodavcu ili "plaćanje se obrađuje" uz automatsko osvežavanje
+    PSP-->>K: (ako se kupac vratio) redirect prodavcu ili "plaćanje se obrađuje" uz automatsko osvežavanje
   end
-  opt Kupac je zatvorio tab banke ili je forma istekla
-    B-->>K: "Link je istekao", automatski povratak na PSP
-    K->>PSP: GET /checkout/id (ili ponovo "Plati" u parkingu)
-    PSP->>B: provera statusa po STAN-u
-    B->>B: istekla forma postaje EXPIRED
-    B-->>PSP: EXPIRED, PSP upisuje FAILED
+  opt Kupac nije uradio ništa ili je zatvorio tab banke
+    Note over B: odlučuje najdalji sistem: banka; PSP i parking ne zatvaraju plaćanje koje bi još moglo da prođe
+    B->>B: zakazani posao (30 s): istekla neiskorišćena forma postaje EXPIRED
+    B->>PSP: callback EXPIRED (HMAC), PSP upisuje FAILED
     PSP-)P: webhook FAILED, sesija PAYMENT_FAILED, vozilo je slobodno
-    PSP-->>K: redirect na FAILED_URL
   end
   opt Webhook prema parkingu nije uspeo
-    K->>P: GET /payment/result
-    P->>PSP: GET /api/v1/payments?merchantOrderId
-    P->>P: upis statusa (idempotentno, zaključan red)
+    PSP-)P: outbox ponavlja webhook sa sve dužim razmakom (webhook_status PENDING, pa SENT ili FAILED)
+    P->>PSP: parking na 30 s sam pita GET /api/v1/payments?merchantOrderId za naloge koji čekaju uplatu
+    P->>P: upis statusa i GLOBAL_TRANSACTION_ID (idempotentno, zaključan red)
   end
 ```
 
@@ -194,7 +191,7 @@ sequenceDiagram
   M->>B: prijava kupca
   M->>B: POST /api/mobile/qr/validate (sadržaj QR koda)
   B-->>M: primalac, račun, iznos
-  M->>B: POST /api/mobile/qr/pay (kupac potvrđuje)
+  M->>B: POST /api/mobile/qr/pay (kupac potvrđuje i bira svoj dinarski račun)
   B->>B: zaduženje računa kupca, odobrenje računa prodavca, SUCCESS
   B->>PSP: callback method=QR (HMAC)
   PSP-)P: webhook SUCCESS, sesija ACTIVE
@@ -214,7 +211,7 @@ Svaki servis vodi svoj status. Konačni statusi se ne menjaju: kada je transakci
 stateDiagram-v2
   [*] --> CREATED: init prodavca
   CREATED --> PENDING: izabran način
-  CREATED --> EXPIRED: 30 min bez izbora
+  CREATED --> EXPIRED: 15 min bez izbora (zakazani posao)
   PENDING --> SUCCESS
   PENDING --> FAILED
   PENDING --> ERROR
@@ -226,7 +223,7 @@ stateDiagram-v2
 stateDiagram-v2
   [*] --> CREATED: PSP traži formu
   CREATED --> PROCESSING: claim
-  CREATED --> EXPIRED: 15 min
+  CREATED --> EXPIRED: rok (najviše 10 min), banka javlja PSP-u
   PROCESSING --> SUCCESS: rezervisano
   PROCESSING --> FAILED: odbijeno
   PROCESSING --> ERROR: greška
@@ -294,6 +291,9 @@ erDiagram
     timestamptz acquirer_timestamp
     timestamptz expires_at
     bigint version "optimističko zaključavanje"
+    string webhook_status "outbox: NONE, PENDING, SENT, FAILED"
+    int webhook_attempts
+    timestamptz webhook_next_attempt_at
   }
 ```
 
@@ -303,7 +303,7 @@ erDiagram
 erDiagram
   BANK_ACCOUNT ||--o{ BANK_CARD : "ima"
   BANK_ACCOUNT ||--o{ ACQUIRER_MERCHANT : "račun prodavca"
-  BANK_ACCOUNT ||--o| BANK_MOBILE_USER : "prijava"
+  BANK_MOBILE_USER ||--o{ BANK_ACCOUNT : "vlasnik (više računa)"
   ACQUIRER_MERCHANT ||--o{ PAYMENT_SESSION : "prima"
   BANK_ACCOUNT ||--o{ PAYMENT_SESSION : "platilac"
   BANK_ACCOUNT {
@@ -313,6 +313,7 @@ erDiagram
     string currency
     numeric available_balance "CHECK veće ili jednako 0"
     numeric reserved_balance
+    bigint mobile_user_id FK "null za račune prodavaca"
   }
   BANK_CARD {
     bigint id PK
@@ -330,6 +331,7 @@ erDiagram
     string merchant_id UK "ACQ-1001"
     string name
     bigint account_id FK
+    string psp_id "PSP koji zastupa prodavca"
   }
   PAYMENT_SESSION {
     uuid id PK "PAYMENT_ID"
@@ -339,6 +341,7 @@ erDiagram
     string stan "UK sa merchant i psp_timestamp"
     timestamptz psp_timestamp
     string status
+    string payment_method "CARD ili QR"
     timestamptz expires_at
     bigint payer_account_id FK
     string card_last4
@@ -351,7 +354,6 @@ erDiagram
     bigint id PK
     string username UK
     string password_hash "BCrypt"
-    bigint account_id FK
   }
 ```
 
@@ -389,6 +391,7 @@ erDiagram
     string status
     timestamptz started_at
     timestamptz expires_at
+    string global_transaction_id "od PSP-a"
   }
 ```
 

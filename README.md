@@ -150,7 +150,15 @@ Banka pri prvom pokretanju upisuje prodavce `ACQ-1001` (Parking Servis d.o.o.) i
 
 Banka čuva samo HMAC broja kartice i CVV-a (ključ `BANK_CARD_HMAC_KEY`), nikad same brojeve.
 
-Ako kupac zatvori stranicu banke ili link istekne (15 min), stranica banke ga vraća na PSP, a PSP pri ponovnom otvaranju plaćanja pita banku za ishod. Istekla forma postaje `FAILED`, pa parking sesija prelazi u `PAYMENT_FAILED` i vozilo može ponovo da se parkira.
+Forma banke važi najviše 10 min, a kraće ako PSP transakcija (15 min) ističe ranije; PSP šalje banci svoj rok. Ako kupac ne uradi ništa ili zatvori stranicu banke, banka na svakih 30 s sama zatvara istekle forme (`EXPIRED`) i javlja ishod PSP-u, PSP upisuje `FAILED` i obaveštava parking, pa parking sesija prelazi u `PAYMENT_FAILED` i vozilo može ponovo da se parkira.
+
+Pouzdanost obaveštenja:
+- **Rekoncilijacija u PSP-u:** ako callback banke ne stigne, PSP na svakih 30 s sam pita banku za status plaćanja koja čekaju ishod.
+- **Outbox za webhook:** konačan status i zadatak „obavesti prodavca” (`webhook_status`) upisuju se u istoj transakciji baze. Webhook se ponavlja sa sve dužim razmakom (10 s, 20 s, 40 s, ...) do 8 pokušaja, dok prodavac ne odgovori 2xx.
+- **Provera u parkingu:** ako webhook ne stigne, parking na svakih 30 s sam pita PSP za status naloga koji čekaju uplatu i čuva `globalTransactionId`.
+- **Zastupanje:** banka prihvata zahtev samo od PSP-a koji zastupa prodavca (`acquirer_merchant.psp_id`, PSP šalje `pspId`).
+
+OpenAPI specifikacije: [docs/openapi/acquirer-api.yaml](docs/openapi/acquirer-api.yaml) (PSP ↔ banka, ugovor CARD i QR plug-ina) i [docs/openapi/psp-merchant-api.yaml](docs/openapi/psp-merchant-api.yaml) (prodavac ↔ PSP, webhook).
 
 ## Plaćanje NBS IPS QR kodom
 
@@ -168,7 +176,7 @@ Lokalni test nalozi za demo aplikaciju:
 
 | Korisničko ime | Lozinka | Napomena |
 |---|---|---|
-| `petar` | `petar123` | Dovoljno sredstava za uspešno plaćanje |
+| `petar` | `petar123` | Dovoljno sredstava; ima i devizni (EUR) račun, koji se u izboru računa prikazuje, ali se sa njega ne može platiti IPS QR kodom |
 | `ana` | `ana123` | Nizak saldo; koristi se za proveru odbijanja zbog nedovoljno sredstava |
 | `marko` | `marko123` | Dodatni test nalog |
 

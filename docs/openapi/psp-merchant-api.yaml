@@ -1,0 +1,104 @@
+openapi: 3.0.3
+info:
+  title: PSP – API za prodavce (klijente PSP-a)
+  version: "1.1"
+  description: |
+    API koji prodavac (npr. Parking Service) poziva u PSP-u, i webhook kojim PSP javlja ishod prodavcu.
+    Prodavac se autentifikuje zaglavljima X-Merchant-Id i X-Api-Key (iz PSP Dashboard-a).
+    Webhook je potpisan HMAC-SHA256; kljuc je SHA-256 hash API kljuca prodavca (hex).
+    PSP salje webhook po principu outbox-a i ponavlja ga (10 s, 20 s, 40 s, ...) dok prodavac ne odgovori 2xx,
+    najvise 8 puta. Ako webhook ne stigne, prodavac sam proverava status (GET ispod).
+servers:
+  - url: http://localhost:8081
+security:
+  - merchantId: []
+    apiKey: []
+paths:
+  /api/v1/payments:
+    post:
+      summary: Inicijalizacija placanja (MERCHANT_ORDER_ID, iznos, valuta)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, currency, merchantOrderId, merchantTimestamp]
+              properties:
+                amount: { type: number, format: decimal, example: 120.00 }
+                currency: { type: string, example: RSD }
+                merchantOrderId: { type: string, maxLength: 64 }
+                merchantTimestamp: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Transakcija (ponovljen MERCHANT_ORDER_ID vraca istu transakciju)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  paymentId: { type: string, format: uuid }
+                  paymentUrl: { type: string, format: uri, description: Stranica PSP-a za izbor nacina placanja }
+                  status: { $ref: '#/components/schemas/TransactionStatus' }
+        '401': { description: Pogresan MERCHANT_ID ili API kljuc }
+    get:
+      summary: Status po MERCHANT_ORDER_ID (rezerva kada webhook ne stigne)
+      parameters:
+        - { in: query, name: merchantOrderId, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Trenutni status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentStatus' }
+        '404': { description: Transakcija ne postoji }
+  /api/v1/payments/{paymentId}:
+    get:
+      summary: Status po ID-ju PSP transakcije
+      parameters:
+        - { in: path, name: paymentId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Trenutni status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentStatus' }
+  /webhook:
+    servers:
+      - url: http://localhost:8071/api/psp
+        description: WEBHOOK_URL prodavca (ovde parking)
+    post:
+      summary: "Webhook (smer PSP → prodavac): konacan ishod transakcije"
+      security: []
+      parameters:
+        - { in: header, name: X-Timestamp, required: true, schema: { type: string } }
+        - { in: header, name: X-Signature, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentStatus' }
+      responses:
+        '200': { description: Prodavac je primio ishod; PSP oznacava obavestenje kao SENT }
+components:
+  securitySchemes:
+    merchantId: { type: apiKey, in: header, name: X-Merchant-Id }
+    apiKey: { type: apiKey, in: header, name: X-Api-Key }
+  schemas:
+    TransactionStatus:
+      type: string
+      enum: [CREATED, PENDING, SUCCESS, FAILED, ERROR, EXPIRED]
+    PaymentStatus:
+      type: object
+      properties:
+        paymentId: { type: string, format: uuid }
+        merchantOrderId: { type: string }
+        status: { $ref: '#/components/schemas/TransactionStatus' }
+        amount: { type: number, format: decimal }
+        currency: { type: string }
+        paymentMethod: { type: string, nullable: true, example: CARD }
+        globalTransactionId:
+          type: string
+          nullable: true
+          description: ID koji dodeli servis za placanje (kod banke GLOBAL_TRANSACTION_ID)
+        acquirerTimestamp: { type: string, format: date-time, nullable: true }

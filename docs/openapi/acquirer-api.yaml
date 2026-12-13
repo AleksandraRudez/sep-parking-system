@@ -1,0 +1,131 @@
+openapi: 3.0.3
+info:
+  title: Acquirer banka – API za PSP (ugovor CARD i QR plug-ina)
+  version: "1.1"
+  description: |
+    API koji PSP-ovi CARD i QR plug-in pozivaju u banci, i callback kojim banka javlja ishod PSP-u.
+    Svaki zahtev je potpisan HMAC-SHA256 zajednickom tajnom PSP-a i banke:
+    `X-Signature = hex(HMAC(tajna, X-Timestamp + "." + telo))`. Banka odbija potpis stariji od 5 minuta.
+    Banka prihvata zahtev za prodavca samo od PSP-a koji tog prodavca zastupa (`pspId`).
+servers:
+  - url: http://localhost:8090
+security:
+  - hmac: []
+paths:
+  /api/acquirer/payments:
+    post:
+      summary: Forma za placanje karticom (PAYMENT_ID i PAYMENT_URL, tabela 2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePaymentRequest' }
+      responses:
+        '200':
+          description: Forma je kreirana; isti MERCHANT_ID + STAN + PSP_TIMESTAMP vraca istu formu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatePaymentResponse' }
+        '400': { description: Nepoznat prodavac, nepodrzana valuta ili je rok transakcije vec istekao }
+        '401': { description: Neispravan HMAC potpis }
+        '403': { description: PSP ne zastupa ovog prodavca }
+  /api/acquirer/payments/qr:
+    post:
+      summary: Nalog za NBS IPS QR placanje
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePaymentRequest' }
+      responses:
+        '200':
+          description: Nalog je kreiran
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatePaymentResponse' }
+        '401': { description: Neispravan HMAC potpis }
+        '403': { description: PSP ne zastupa ovog prodavca }
+  /api/acquirer/payments/status:
+    post:
+      summary: Provera ishoda (kada PSP ne dobije callback) – koristi je rekoncilijacija PSP-a
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusRequest' }
+      responses:
+        '200':
+          description: Trenutni status forme
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatusResponse' }
+        '404': { description: Banka ne zna za ovu transakciju }
+  /api/acquirer/callback:
+    servers:
+      - url: http://localhost:8081
+    post:
+      summary: "Callback PSP-u (smer banka → PSP): ishod placanja ili istek forme"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Callback' }
+      responses:
+        '200': { description: PSP je upisao ishod (ponovljen callback se ignorise) }
+        '401': { description: Neispravan HMAC potpis }
+components:
+  securitySchemes:
+    hmac:
+      type: apiKey
+      in: header
+      name: X-Signature
+      description: HMAC-SHA256 potpis; uz njega ide zaglavlje X-Timestamp (Unix sekunde)
+  schemas:
+    CreatePaymentRequest:
+      type: object
+      required: [merchantId, amount, currency, stan, pspTimestamp]
+      properties:
+        pspId: { type: string, example: PSP-SEP, description: Oznaka PSP-a koji salje zahtev }
+        merchantId: { type: string, example: ACQ-1001, description: MERCHANT_ID koji je banka dodelila prodavcu }
+        amount: { type: number, format: decimal, example: 120.00 }
+        currency: { type: string, pattern: '^[A-Z]{3}$', example: RSD }
+        stan: { type: string, pattern: '^\d{6}$', example: '000042' }
+        pspTimestamp: { type: string, format: date-time }
+        expiresAt:
+          type: string
+          format: date-time
+          description: Rok PSP transakcije. Forma vazi najvise 10 min, a krace ako ovaj rok istice ranije.
+    CreatePaymentResponse:
+      type: object
+      properties:
+        paymentId: { type: string, format: uuid, description: PAYMENT_ID }
+        paymentUrl: { type: string, format: uri, description: PAYMENT_URL na koji PSP preusmerava kupca }
+    StatusRequest:
+      type: object
+      required: [merchantId, stan, pspTimestamp]
+      properties:
+        pspId: { type: string }
+        merchantId: { type: string }
+        stan: { type: string }
+        pspTimestamp: { type: string, format: date-time }
+    StatusResponse:
+      type: object
+      properties:
+        paymentId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/BankStatus' }
+        globalTransactionId: { type: string, nullable: true }
+        acquirerTimestamp: { type: string, format: date-time, nullable: true }
+    Callback:
+      type: object
+      properties:
+        paymentId: { type: string, format: uuid }
+        merchantId: { type: string }
+        stan: { type: string }
+        method: { type: string, enum: [CARD, QR] }
+        status: { $ref: '#/components/schemas/BankStatus' }
+        globalTransactionId: { type: string, nullable: true }
+        acquirerTimestamp: { type: string, format: date-time, nullable: true }
+    BankStatus:
+      type: string
+      enum: [CREATED, PROCESSING, SUCCESS, FAILED, ERROR, EXPIRED]
+      description: PSP prevodi FAILED i EXPIRED u FAILED, ERROR u ERROR; CREATED/PROCESSING znace "jos traje".
