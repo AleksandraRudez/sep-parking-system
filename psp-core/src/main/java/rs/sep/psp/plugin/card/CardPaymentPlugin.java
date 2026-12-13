@@ -32,7 +32,7 @@ public class CardPaymentPlugin implements PaymentPlugin {
     @Override
     public PaymentStart start(PaymentTransaction tx) {
         AcquirerClient.CreatePaymentResponse response = acquirer.createPayment(acquirerMerchantId(tx),
-                tx.getAmount(), tx.getCurrency(), tx.getStan(), tx.getPspTimestamp());
+                tx.getAmount(), tx.getCurrency(), tx.getStan(), tx.getPspTimestamp(), tx.getExpiresAt());
         return new PaymentStart(response.paymentId(), response.paymentUrl());
     }
 

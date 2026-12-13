@@ -57,6 +57,17 @@ public class PaymentTransaction {
     @Version
     private long version;
 
+    /** Outbox: da li je i kada prodavac obavesten o ishodu (webhook). */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private WebhookStatus webhookStatus = WebhookStatus.NONE;
+
+    @Column(nullable = false)
+    private int webhookAttempts;
+
+    private Instant webhookNextAttemptAt;
+    private String webhookLastError;
+
     protected PaymentTransaction() {
     }
 
@@ -106,12 +117,21 @@ public class PaymentTransaction {
         this.globalTransactionId = globalTransactionId;
         this.acquirerTimestamp = acquirerTimestamp;
         changeStatus(result);
+        scheduleWebhook();
         return true;
     }
 
     public void expire() {
         requireStatus(TransactionStatus.CREATED);
         changeStatus(TransactionStatus.EXPIRED);
+        scheduleWebhook();
+    }
+
+    /** Ishod je konacan: u istoj transakciji baze se upisuje i zadatak da se prodavac obavesti (outbox). */
+    private void scheduleWebhook() {
+        this.webhookStatus = WebhookStatus.PENDING;
+        this.webhookAttempts = 0;
+        this.webhookNextAttemptAt = this.updatedAt;
     }
 
     private void requireStatus(TransactionStatus expected) {
@@ -140,4 +160,8 @@ public class PaymentTransaction {
     public Instant getAcquirerTimestamp() { return acquirerTimestamp; }
     public Instant getExpiresAt() { return expiresAt; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public WebhookStatus getWebhookStatus() { return webhookStatus; }
+    public int getWebhookAttempts() { return webhookAttempts; }
+    public Instant getWebhookNextAttemptAt() { return webhookNextAttemptAt; }
 }

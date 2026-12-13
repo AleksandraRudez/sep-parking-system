@@ -29,7 +29,7 @@ class AcquirerCallbackControllerTest {
         HmacSigner signer = new HmacSigner("test-hmac-secret");
         PaymentService payments = mock(PaymentService.class);
         AcquirerCallbackController controller = new AcquirerCallbackController(payments,
-                new AcquirerProperties("http://bank", "test-hmac-secret"),
+                new AcquirerProperties("http://bank", "test-hmac-secret", "PSP-SEP"),
                 new ObjectMapper().findAndRegisterModules(), Clock.fixed(now, ZoneOffset.UTC));
 
         var response = controller.callback(body, timestamp, signer.sign(timestamp, body));

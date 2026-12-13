@@ -39,8 +39,20 @@ psp:
   payment:
     public-url: http://localhost:8081
     currencies: RSD,EUR,USD
-    checkout-ttl: 30m
+    # Koliko najduze zivi PSP transakcija; forma banke traje najvise 10 min i nikad duze od ovog roka
+    checkout-ttl: 15m
+    # Rekoncilijacija: PSP sam pita banku za placanja koja cekaju ishod duze od reconcile-after
+    reconcile-interval: 30s
+    reconcile-after: 30s
     max-clock-skew: 15m
   acquirer:
     base-url: http://localhost:8090
     hmac-secret: ${BANK_PSP_HMAC_SECRET}
+    # Oznaka ovog PSP-a kod banke (banka proverava da li PSP zastupa prodavca)
+    psp-id: PSP-SEP
+  # Outbox obavestenja prodavca: ponavljanje sa sve duzim razmakom (10 s, 20 s, 40 s, ... najvise 30 min)
+  webhook:
+    max-attempts: 8
+    initial-delay: 10s
+    max-delay: 30m
+    poll-interval: 10s
