@@ -36,7 +36,7 @@ public class PaymentStatusPoller {
         for (String orderId : sessions.ordersWaitingForPayment(checkAfter)) {
             try {
                 PspClient.PaymentStatus payment = psp.statusByOrder(orderId);
-                if (sessions.recordPaymentStatus(orderId, payment.status(), payment.globalTransactionId())) {
+                if (sessions.recordPaymentStatus(payment)) {
                     log.info("Provera statusa: parking nalog {} dobio ishod {} (webhook nije stigao)", orderId,
                             payment.status());
                 }

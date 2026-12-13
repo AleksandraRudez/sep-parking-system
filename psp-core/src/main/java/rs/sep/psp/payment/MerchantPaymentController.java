@@ -33,9 +33,16 @@ public class MerchantPaymentController {
         return paymentService.statusForMerchant(merchant.id(), paymentId);
     }
 
-    @GetMapping
+    @GetMapping(params = "merchantOrderId")
     public PaymentStatusResponse statusByOrder(@AuthenticationPrincipal MerchantApiPrincipal merchant,
                                                @RequestParam String merchantOrderId) {
         return paymentService.statusForMerchantByOrder(merchant.id(), merchantOrderId);
+    }
+
+    /** Provera statusa po GLOBAL_TRANSACTION_ID koji je banka dodelila (tacka 6b specifikacije). */
+    @GetMapping(params = "globalTransactionId")
+    public PaymentStatusResponse statusByGlobalTransactionId(@AuthenticationPrincipal MerchantApiPrincipal merchant,
+                                                             @RequestParam String globalTransactionId) {
+        return paymentService.statusForMerchantByGlobalTransactionId(merchant.id(), globalTransactionId);
     }
 }

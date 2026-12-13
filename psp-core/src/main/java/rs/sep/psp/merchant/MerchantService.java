@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
 import rs.sep.psp.common.BusinessException;
+import rs.sep.psp.common.MerchantKeyVault;
 import rs.sep.psp.common.SecretGenerator;
 import rs.sep.psp.keycloak.KeycloakAdminClient;
 import rs.sep.psp.merchant.dto.ApiKeyResponse;
@@ -30,14 +31,17 @@ public class MerchantService {
     private final SubscriptionService subscriptionService;
     private final KeycloakAdminClient keycloak;
     private final SecretGenerator secrets;
+    private final MerchantKeyVault vault;
     private final TransactionTemplate tx;
 
     public MerchantService(MerchantRepository merchants, SubscriptionService subscriptionService,
-                           KeycloakAdminClient keycloak, SecretGenerator secrets, TransactionTemplate tx) {
+                           KeycloakAdminClient keycloak, SecretGenerator secrets, MerchantKeyVault vault,
+                           TransactionTemplate tx) {
         this.merchants = merchants;
         this.subscriptionService = subscriptionService;
         this.keycloak = keycloak;
         this.secrets = secrets;
+        this.vault = vault;
         this.tx = tx;
     }
 
@@ -72,7 +76,8 @@ public class MerchantService {
         try {
             Merchant saved = tx.execute(status -> {
                 Merchant merchant = merchants.save(new Merchant(secrets.newMerchantId(), req.name().trim(), email,
-                        keycloakUserId, secrets.sha256(apiKey),
+                        keycloakUserId, vault.apiKeyLookupHash(secrets.sha256(apiKey)),
+                        vault.encrypt(secrets.sha256(apiKey)),
                         new MerchantUrls(req.successUrl(), req.failedUrl(), req.errorUrl(), req.webhookUrl())));
                 subscriptionService.subscribeAll(merchant, codes);
                 return merchant;
@@ -119,7 +124,7 @@ public class MerchantService {
     public ApiKeyResponse rotateApiKey(String keycloakUserId) {
         Merchant merchant = byKeycloakUser(keycloakUserId);
         String apiKey = secrets.newApiKey();
-        merchant.changeApiKeyHash(secrets.sha256(apiKey));
+        merchant.changeApiKey(vault.apiKeyLookupHash(secrets.sha256(apiKey)), vault.encrypt(secrets.sha256(apiKey)));
         log.info("Rotiran API kljuc za klijenta {}", merchant.getMerchantId());
         return new ApiKeyResponse(merchant.getMerchantId(), apiKey);
     }

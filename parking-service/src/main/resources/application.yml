@@ -19,6 +19,8 @@ spring:
 
 parking:
   public-url: http://localhost:8071
+  # Vremenska zona u kojoj se korisniku prikazuju pocetak i istek parkinga
+  time-zone: Europe/Belgrade
   psp:
     base-url: ${PSP_BASE_URL:http://localhost:8081}
     merchant-id: ${PSP_MERCHANT_ID:}

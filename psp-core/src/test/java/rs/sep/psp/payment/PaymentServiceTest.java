@@ -28,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -64,6 +65,29 @@ class PaymentServiceTest {
 
     private InitPaymentRequest request(String amount, String currency, Instant timestamp) {
         return new InitPaymentRequest(new BigDecimal(amount), currency, "ORDER-1", timestamp);
+    }
+
+    @Test
+    void statusCanBeCheckedByGlobalTransactionIdOfOwnTransaction() {
+        PaymentTransaction t = new PaymentTransaction(merchant, "ORDER-1", NOW, new BigDecimal("200.00"), "RSD",
+                NOW.plusSeconds(900));
+        t.startPayment("CARD", "000001", NOW);
+        t.complete(TransactionStatus.SUCCESS, "GT-1", NOW);
+        when(transactions.findByMerchantIdAndGlobalTransactionId(merchant.getId(), "GT-1")).thenReturn(Optional.of(t));
+
+        var status = service.statusForMerchantByGlobalTransactionId(merchant.getId(), "GT-1");
+
+        assertThat(status.status()).isEqualTo(TransactionStatus.SUCCESS);
+        assertThat(status.merchantOrderId()).isEqualTo("ORDER-1");
+    }
+
+    @Test
+    void otherMerchantsGlobalTransactionIdIsNotFound() {
+        UUID otherMerchant = UUID.randomUUID();
+        when(transactions.findByMerchantIdAndGlobalTransactionId(otherMerchant, "GT-1")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.statusForMerchantByGlobalTransactionId(otherMerchant, "GT-1"))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -239,6 +263,27 @@ class PaymentServiceTest {
         when(cardPlugin.checkStatus(t)).thenReturn(Optional.empty());
 
         assertThat(service.refreshPending(t.getId())).isEmpty();
+    }
+
+    @Test
+    void pendingPaymentReturnsTheOriginalProviderUrlForResume() {
+        PaymentTransaction t = transaction();
+        t.startPayment("CARD", "000001", NOW);
+        t.assignExternalPayment("BANK-1", "http://bank/pay/BANK-1");
+        when(transactions.findById(t.getId())).thenReturn(Optional.of(t));
+
+        assertThat(service.resumePendingUrl(t.getId())).hasValue(URI.create("http://bank/pay/BANK-1"));
+    }
+
+    @Test
+    void expiredPendingPaymentCannotBeResumed() {
+        PaymentTransaction t = new PaymentTransaction(merchant, "ORDER-EXPIRED", NOW,
+                new BigDecimal("100.00"), "RSD", NOW.minusSeconds(1));
+        t.startPayment("CARD", "000001", NOW.minusSeconds(2));
+        t.assignExternalPayment("BANK-1", "http://bank/pay/BANK-1");
+        when(transactions.findById(t.getId())).thenReturn(Optional.of(t));
+
+        assertThat(service.resumePendingUrl(t.getId())).isEmpty();
         assertThat(t.getStatus()).isEqualTo(TransactionStatus.PENDING);
     }
 

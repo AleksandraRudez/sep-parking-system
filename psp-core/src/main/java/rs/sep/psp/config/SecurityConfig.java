@@ -18,6 +18,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import rs.sep.psp.common.MerchantKeyVault;
 import rs.sep.psp.common.SecretGenerator;
 import rs.sep.psp.merchant.MerchantRepository;
 import rs.sep.psp.security.ApiKeyAuthenticationFilter;
@@ -32,13 +33,13 @@ public class SecurityConfig {
     /** API za sisteme prodavaca: autentifikacija preko MERCHANT_ID + API_KEY. */
     @Bean
     @Order(1)
-    SecurityFilterChain merchantApiChain(HttpSecurity http, MerchantRepository merchants, SecretGenerator secrets)
-            throws Exception {
+    SecurityFilterChain merchantApiChain(HttpSecurity http, MerchantRepository merchants, SecretGenerator secrets,
+                                         MerchantKeyVault vault) throws Exception {
         return http
                 .securityMatcher("/api/v1/**")
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(new ApiKeyAuthenticationFilter(merchants, secrets), AnonymousAuthenticationFilter.class)
+                .addFilterBefore(new ApiKeyAuthenticationFilter(merchants, secrets, vault), AnonymousAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("MERCHANT_API"))
                 .build();
     }
@@ -62,6 +63,10 @@ public class SecurityConfig {
         return http
                 .securityMatcher("/checkout/**")
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                // Stranica ne sme da se ugradi u tudji sajt (clickjacking), a skripte i stilovi samo sa PSP-a.
+                // form-action se ne ogranicava jer izbor metode preusmerava na banku/prodavca (razlicite adrese).
+                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
+                        "default-src 'self'; frame-ancestors 'none'")))
                 .build();
     }
 

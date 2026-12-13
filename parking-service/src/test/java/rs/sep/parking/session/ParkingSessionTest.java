@@ -78,4 +78,23 @@ class ParkingSessionTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> ParkingPricing.calculate(zone, 135));
     }
+
+    @Test
+    void rejectsDurationOutsideFifteenMinuteSteps() {
+        ParkingZone zone = new ParkingZone("A", "Zona A", new BigDecimal("80.00"), 120, true);
+
+        assertEquals(new BigDecimal("40.00"), ParkingPricing.calculate(zone, 30));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> ParkingPricing.calculate(zone, 17));
+    }
+
+    @Test
+    void sessionStoresCurrencyAndAcceptsOnlyMatchingPayment() {
+        ParkingSession session = newSession(Instant.parse("2026-12-14T10:00:00Z"));
+
+        assertEquals("RSD", session.getCurrency());
+        org.junit.jupiter.api.Assertions.assertTrue(session.matchesPayment(null, new BigDecimal("60.00"), "RSD"));
+        org.junit.jupiter.api.Assertions.assertFalse(session.matchesPayment(null, new BigDecimal("60.00"), "EUR"));
+        org.junit.jupiter.api.Assertions.assertFalse(session.matchesPayment(null, new BigDecimal("1.00"), "RSD"));
+    }
 }

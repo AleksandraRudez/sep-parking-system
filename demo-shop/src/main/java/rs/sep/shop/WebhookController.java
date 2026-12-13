@@ -47,8 +47,19 @@ public class WebhookController {
             return ResponseEntity.status(401).build();
         }
         PspClient.PaymentStatus status = objectMapper.readValue(body, PspClient.PaymentStatus.class);
-        orders.find(status.merchantOrderId()).ifPresent(o -> o.confirmed(status.status(), status.globalTransactionId()));
-        log.info("PSP potvrdio narudzbinu {}: {}", status.merchantOrderId(), status.status());
+        var order = orders.find(status.merchantOrderId());
+        if (order.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        // Potpis dokazuje da poruka dolazi od PSP-a; ovde se proverava i da se odnosi bas na ovu narudzbinu
+        if (!order.get().matches(status.paymentId(), status.amount(), status.currency())) {
+            log.warn("Odbijen webhook za narudzbinu {}: iznos, valuta ili paymentId se ne poklapaju",
+                    status.merchantOrderId());
+            return ResponseEntity.badRequest().build();
+        }
+        if (order.get().confirmed(status.status(), status.globalTransactionId())) {
+            log.info("PSP potvrdio narudzbinu {}: {}", status.merchantOrderId(), status.status());
+        }
         return ResponseEntity.ok().build();
     }
 }

@@ -44,6 +44,10 @@ public class Account {
         this.mobileUserId = mobileUserId;
     }
 
+    public void setAccountNumber(String accountNumber) {
+        this.accountNumber = accountNumber;
+    }
+
     public Long getId() { return id; }
     public String getAccountNumber() { return accountNumber; }
     public String getOwnerName() { return ownerName; }

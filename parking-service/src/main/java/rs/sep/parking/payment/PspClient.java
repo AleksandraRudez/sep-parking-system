@@ -30,7 +30,7 @@ public class PspClient {
         InitResponse response = restClient.post()
                 .uri("/api/v1/payments")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(new InitRequest(session.getAmount(), "RSD", session.getMerchantOrderId(), Instant.now()))
+                .body(new InitRequest(session.getAmount(), session.getCurrency(), session.getMerchantOrderId(), Instant.now()))
                 .retrieve()
                 .body(InitResponse.class);
         if (response == null || response.paymentUrl() == null || response.paymentUrl().isBlank()

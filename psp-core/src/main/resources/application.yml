@@ -36,6 +36,9 @@ psp:
     client-secret: ${PSP_CORE_CLIENT_SECRET}
   dashboard:
     allowed-origin: http://localhost:5173
+  # Glavni kljuc kojim se sifruju tajne prodavaca u bazi (kljuc za webhook) i racuna HMAC API kljuca
+  secrets:
+    key: ${PSP_SECRETS_KEY}
   payment:
     public-url: http://localhost:8081
     currencies: RSD,EUR,USD

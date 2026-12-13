@@ -46,8 +46,9 @@ class QrPaymentServiceTest {
 
     @BeforeEach
     void setUp() {
+        session.lockExchangeRate(BigDecimal.ONE);
         when(recipient.getId()).thenReturn(99L);
-        when(recipient.getAccountNumber()).thenReturn("265-0000000001001-44");
+        when(recipient.getAccountNumber()).thenReturn("265-0000000001001-11");
         when(recipient.getOwnerName()).thenReturn("Parking Servis d.o.o.");
         when(recipient.getCurrency()).thenReturn("RSD");
         when(payer.getId()).thenReturn(42L);
@@ -55,6 +56,7 @@ class QrPaymentServiceTest {
         when(accounts.findByIdAndMobileUserId(42L, 7L)).thenReturn(Optional.of(payer));
         when(sessions.findWithMerchantAndAccountByQrReference(session.getQrReference()))
                 .thenReturn(Optional.of(session));
+        when(sessions.findById(session.getId())).thenReturn(Optional.of(session));
         payload = qrCodes.create(session).payload();
         service = new QrPaymentService(sessions, accounts, exchange, qrCodes, notifier, properties,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)), Clock.fixed(NOW, ZoneOffset.UTC));
@@ -98,6 +100,20 @@ class QrPaymentServiceTest {
                 .hasMessageContaining("vec iskoriscen");
 
         verify(accounts, never()).debit(any(), any());
+        verify(notifier, never()).notifyOutcome(any(), any());
+    }
+
+    @Test
+    void changedAmountInPayloadCannotChangeLockedQrAmount() {
+        String tamperedPayload = payload.replace("RSD250,00", "RSD100,00");
+
+        assertThatThrownBy(() -> service.pay(tamperedPayload, 7L, 42L))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("ne odgovaraju");
+
+        verify(sessions, never()).claim(any(), any());
+        verify(accounts, never()).debit(any(), any());
+        verify(accounts, never()).credit(any(), any());
         verify(notifier, never()).notifyOutcome(any(), any());
     }
 

@@ -10,9 +10,12 @@
 <header>Demo Shop · test prodavac</header>
 <main>
   <div class="card">
-    <h2 th:switch="${result}">
-      <span th:case="'success'">✅ Plaćanje je uspešno</span>
-      <span th:case="'failed'">❌ Plaćanje nije uspelo</span>
+    <!-- Ishod se prikazuje iz statusa koji je potvrdio PSP, a ne iz adrese (adresu kupac moze sam da izmeni) -->
+    <h2 th:switch="${order == null ? '' : order.status}">
+      <span th:case="'SUCCESS'">✅ Plaćanje je uspešno</span>
+      <span th:case="'FAILED'">❌ Plaćanje nije uspelo</span>
+      <span th:case="'EXPIRED'">❌ Plaćanje nije završeno na vreme</span>
+      <span th:case="'CEKA_PLACANJE'">⏳ Čeka se potvrda PSP-a, osvežite stranicu</span>
       <span th:case="*">⚠️ Došlo je do greške pri plaćanju</span>
     </h2>
     <div th:if="${order}">

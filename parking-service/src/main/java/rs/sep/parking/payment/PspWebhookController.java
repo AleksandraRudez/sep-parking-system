@@ -62,7 +62,7 @@ public class PspWebhookController {
             return ResponseEntity.badRequest().build();
         }
         try {
-            sessions.recordPaymentStatus(payment.merchantOrderId(), payment.status(), payment.globalTransactionId());
+            sessions.recordPaymentStatus(payment);
         } catch (IllegalArgumentException e) {
             log.warn("PSP webhook se odnosi na nepoznat parking nalog: {}", payment.merchantOrderId());
             return ResponseEntity.notFound().build();

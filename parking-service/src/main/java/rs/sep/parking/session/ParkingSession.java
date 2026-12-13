@@ -56,6 +56,10 @@ public class ParkingSession {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
 
+    /** Valuta naplate; cuva se uz iznos i poredi sa potvrdom PSP-a. */
+    @Column(nullable = false, length = 3)
+    private String currency;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private ParkingSessionStatus status;
@@ -84,8 +88,16 @@ public class ParkingSession {
         this.merchantOrderId = merchantOrderId;
         this.durationMinutes = durationMinutes;
         this.amount = amount;
+        this.currency = ParkingPricing.CURRENCY;
         this.createdAt = createdAt;
         this.status = ParkingSessionStatus.WAITING_FOR_PAYMENT;
+    }
+
+    /** Da li se transakcija PSP-a odnosi bas na ovaj nalog: isti iznos, valuta i PSP paymentId. */
+    public boolean matchesPayment(String paymentId, BigDecimal paidAmount, String paidCurrency) {
+        return paidAmount != null && amount.compareTo(paidAmount) == 0
+                && currency.equals(paidCurrency)
+                && (pspPaymentId == null || pspPaymentId.toString().equals(paymentId));
     }
 
     public void paymentInitialized(UUID pspPaymentId, String paymentUrl) {
@@ -132,6 +144,7 @@ public class ParkingSession {
     public String getPaymentUrl() { return paymentUrl; }
     public int getDurationMinutes() { return durationMinutes; }
     public BigDecimal getAmount() { return amount; }
+    public String getCurrency() { return currency; }
     public ParkingSessionStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getStartedAt() { return startedAt; }

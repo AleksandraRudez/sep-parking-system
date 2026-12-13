@@ -11,6 +11,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import rs.sep.psp.common.MerchantKeyVault;
 import rs.sep.psp.common.SecretGenerator;
 import rs.sep.psp.merchant.Merchant;
 import rs.sep.psp.merchant.MerchantRepository;
@@ -22,7 +23,7 @@ import java.util.Optional;
 
 /**
  * Autentifikacija sistema prodavca: zaglavlja X-Merchant-Id i X-Api-Key.
- * API kljuc se poredi kao hash, u konstantnom vremenu.
+ * API kljuc se poredi kao HMAC(glavni kljuc, SHA-256(kljuc)), u konstantnom vremenu.
  */
 public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
@@ -33,10 +34,12 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
     private final MerchantRepository merchants;
     private final SecretGenerator secrets;
+    private final MerchantKeyVault vault;
 
-    public ApiKeyAuthenticationFilter(MerchantRepository merchants, SecretGenerator secrets) {
+    public ApiKeyAuthenticationFilter(MerchantRepository merchants, SecretGenerator secrets, MerchantKeyVault vault) {
         this.merchants = merchants;
         this.secrets = secrets;
+        this.vault = vault;
     }
 
     @Override
@@ -47,7 +50,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         Optional<Merchant> merchant = merchantId == null || apiKey == null
                 ? Optional.empty()
                 : merchants.findByMerchantId(merchantId).filter(Merchant::isActive)
-                        .filter(m -> matches(m.getApiKeyHash(), secrets.sha256(apiKey)));
+                        .filter(m -> matches(m.getApiKeyHash(), vault.apiKeyLookupHash(secrets.sha256(apiKey))));
 
         if (merchant.isEmpty()) {
             log.warn("Neuspesna autentifikacija prodavca {} sa {}", merchantId, request.getRemoteAddr());
