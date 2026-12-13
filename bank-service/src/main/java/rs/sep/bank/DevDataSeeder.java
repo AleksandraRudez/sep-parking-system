@@ -21,6 +21,7 @@ import rs.sep.bank.merchant.AcquirerMerchantRepository;
 
 import java.math.BigDecimal;
 import java.time.YearMonth;
+import java.util.Map;
 
 /**
  * Test podaci za lokalni razvoj (upisuju se samo u praznu bazu). Brojevi kartica su javni test
@@ -54,28 +55,29 @@ public class DevDataSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        migrateLegacyAccountNumbers();
         if (cards.count() == 0) {
             seedCardsAndMerchants();
         }
-        seedMobileUser("petar", "petar123", "265-0000000000001-11");
-        seedMobileUser("ana", "ana123", "265-0000000000002-22");
-        seedMobileUser("marko", "marko123", "265-0000000000003-33");
+        seedMobileUser("petar", "petar123", "265-0000000000001-04");
+        seedMobileUser("ana", "ana123", "265-0000000000002-98");
+        seedMobileUser("marko", "marko123", "265-0000000000003-95");
         // Petar ima i devizni (EUR) racun: QR placanje je moguce samo sa dinarskog
-        seedExtraAccount("petar", "265-0000000000011-81", "Petar Petrovic", "EUR", "500.00");
+        seedExtraAccount("petar", "265-0000000000011-71", "Petar Petrovic", "EUR", "500.00");
     }
 
     private void seedCardsAndMerchants() {
         card("4242424242424242", "Petar Petrovic", YearMonth.of(2029, 12), "123",
-                account("265-0000000000001-11", "Petar Petrovic", "100000.00"));
+                account("265-0000000000001-04", "Petar Petrovic", "100000.00"));
         card("5555555555554444", "Ana Anic", YearMonth.of(2028, 6), "456",
-                account("265-0000000000002-22", "Ana Anic", "500.00"));
+                account("265-0000000000002-98", "Ana Anic", "500.00"));
         card("4000056655665556", "Marko Markovic", YearMonth.of(2030, 3), "789",
-                account("265-0000000000003-33", "Marko Markovic", "20000.00"));
+                account("265-0000000000003-95", "Marko Markovic", "20000.00"));
 
         merchants.save(new AcquirerMerchant("ACQ-1001", "Parking Servis d.o.o.",
-                account("265-0000000001001-44", "Parking Servis d.o.o.", "0.00"), pspId));
+                account("265-0000000001001-11", "Parking Servis d.o.o.", "0.00"), pspId));
         merchants.save(new AcquirerMerchant("ACQ-1002", "Demo Shop d.o.o.",
-                account("265-0000000001002-55", "Demo Shop d.o.o.", "0.00"), pspId));
+                account("265-0000000001002-08", "Demo Shop d.o.o.", "0.00"), pspId));
         log.info("Upisani test racuni, kartice i prodavci");
     }
 
@@ -101,6 +103,19 @@ public class DevDataSeeder implements ApplicationRunner {
 
     private Account account(String number, String owner, String balance) {
         return accounts.save(new Account(number, owner, "RSD", new BigDecimal(balance)));
+    }
+
+    private void migrateLegacyAccountNumbers() {
+        Map.of(
+                "265-0000000000001-11", "265-0000000000001-04",
+                "265-0000000000002-22", "265-0000000000002-98",
+                "265-0000000000003-33", "265-0000000000003-95",
+                "265-0000000000011-81", "265-0000000000011-71",
+                "265-0000000001001-44", "265-0000000001001-11",
+                "265-0000000001002-55", "265-0000000001002-08"
+        ).forEach((oldNumber, newNumber) ->
+                accounts.findByAccountNumber(oldNumber)
+                        .ifPresent(account -> account.setAccountNumber(newNumber)));
     }
 
     private void card(String pan, String holder, YearMonth expiry, String cvv, Account account) {

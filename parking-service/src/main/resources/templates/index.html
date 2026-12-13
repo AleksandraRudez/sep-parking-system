@@ -100,7 +100,10 @@
                         <form th:if="${parkingSession.status.name() == 'WAITING_FOR_PAYMENT'}" method="post"
                               th:action="@{/parking-sessions/{id}/payment(id=${parkingSession.id})}">
                             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-                            <button class="button secondary" type="submit">Nastavi plaćanje</button>
+                            <button class="button secondary" type="submit"
+                                    title="Vratite se na PSP proveru i nastavite isti parking nalog">
+                                Nastavi do PSP-a
+                            </button>
                         </form>
                     </td>
                 </tr>

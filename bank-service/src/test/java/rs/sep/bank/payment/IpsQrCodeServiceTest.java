@@ -46,8 +46,8 @@ class IpsQrCodeServiceTest {
         IpsQrCodeService.QrCode qr = service.create(session);
 
         assertThat(qr.amountRsd()).isEqualByComparingTo("1172.00");
-        assertThat(qr.payload()).isEqualTo("K:PR|V:01|C:1|R:265000000000100144"
-                + "|N:Parking Servis d.o.o.|I:RSD1172,00|SF:221|S:Uplata parking usluge"
+        assertThat(qr.payload()).isEqualTo("K:PR|V:01|C:1|R:265000000000100111"
+                + "|N:Parking Servis d.o.o.|I:RSD1172,00|SF:289|S:Uplata parking usluge"
                 + "|RO:00" + session.getQrReference());
         assertThat(service.parse(qr.payload()).amountRsd()).isEqualByComparingTo("1172.00");
     }
@@ -76,8 +76,22 @@ class IpsQrCodeServiceTest {
                 .isInstanceOf(BankException.class);
     }
 
-    private static PaymentSession session(String amount, String currency) {
+    @Test
+    void rejectsAccountWithInvalidControlDigits() {
         Account recipient = new Account("265-0000000001001-44", "Parking Servis d.o.o.", "RSD", BigDecimal.ZERO);
+        AcquirerMerchant merchant = new AcquirerMerchant("ACQ-1001", "Parking Servis d.o.o.", recipient, "PSP-SEP");
+        PaymentSession session = new PaymentSession(merchant, new BigDecimal("250.00"), "RSD", "000001",
+                java.time.Instant.parse("2026-12-05T12:00:00Z"),
+                java.time.Instant.parse("2026-12-05T12:00:00Z"),
+                java.time.Instant.parse("2026-12-05T12:15:00Z"));
+
+        assertThatThrownBy(() -> service.create(session))
+                .isInstanceOf(BankException.class)
+                .hasMessageContaining("nije ispravan");
+    }
+
+    private static PaymentSession session(String amount, String currency) {
+        Account recipient = new Account("265-0000000001001-11", "Parking Servis d.o.o.", "RSD", BigDecimal.ZERO);
         AcquirerMerchant merchant = new AcquirerMerchant("ACQ-1001", "Parking Servis d.o.o.", recipient, "PSP-SEP");
         Instant now = Instant.parse("2026-12-05T12:00:00Z");
         return new PaymentSession(merchant, new BigDecimal(amount), currency, "000001", now, now,

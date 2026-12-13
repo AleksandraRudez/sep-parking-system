@@ -86,6 +86,12 @@ public class QrPaymentService {
     public QrPaymentResponse pay(String payload, Long userId, Long accountId) {
         Long payerAccountId = payerAccount(userId, accountId).getId();
         QrPreview preview = preview(payload);
+        PaymentSession lockedSession = sessions.findById(preview.paymentId())
+                .orElseThrow(() -> new BankException(HttpStatus.BAD_REQUEST, "QR nalog nije pronadjen"));
+        if (lockedSession.getAmountRsd() == null
+                || preview.amountRsd().compareTo(lockedSession.getAmountRsd()) != 0) {
+            throw new BankException(HttpStatus.BAD_REQUEST, "Iznos QR koda ne odgovara zakljucanom iznosu");
+        }
         Instant now = clock.instant();
         PaymentSession outcome = tx.execute(status -> {
             if (sessions.claim(preview.paymentId(), now) == 0) {

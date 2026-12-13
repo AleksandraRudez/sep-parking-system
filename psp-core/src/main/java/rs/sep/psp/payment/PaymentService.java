@@ -162,7 +162,7 @@ public class PaymentService {
             PaymentStart start = plugin.start(t);
             tx.executeWithoutResult(status -> transactions.findById(paymentId)
                     .orElseThrow()
-                    .assignExternalPaymentId(start.externalPaymentId()));
+                    .assignExternalPayment(start.externalPaymentId(), start.redirectUrl()));
             log.info("Transakcija {} preusmerena na {} (STAN {})", paymentId, code, t.getStan());
             return URI.create(start.redirectUrl());
         } catch (RuntimeException e) {
@@ -227,6 +227,25 @@ public class PaymentService {
             return Optional.empty();
         }
         return handleReturn(t.getPaymentMethod(), t.getExternalPaymentId());
+    }
+
+    /** Vraca originalnu provider adresu za vec pokrenuto, jos aktivno placanje. */
+    @Transactional(readOnly = true)
+    public Optional<URI> resumePendingUrl(UUID paymentId) {
+        PaymentTransaction t = transactions.findById(paymentId)
+                .orElseThrow(() -> BusinessException.notFound("Placanje ne postoji"));
+        if (t.getStatus() != TransactionStatus.PENDING
+                || t.getExternalPaymentId() == null
+                || t.getProviderPaymentUrl() == null
+                || t.getProviderPaymentUrl().isBlank()
+                || !clock.instant().isBefore(t.getExpiresAt())) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(URI.create(t.getProviderPaymentUrl()));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     /**

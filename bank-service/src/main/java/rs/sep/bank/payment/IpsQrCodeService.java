@@ -23,7 +23,8 @@ import java.util.regex.Pattern;
 @Component
 public class IpsQrCodeService {
 
-    private static final Pattern ACCOUNT = Pattern.compile("\\d{18}");
+    private static final Pattern ACCOUNT_FORMATTED = Pattern.compile("\\d{3}-\\d{13}-\\d{2}");
+    private static final Pattern ACCOUNT_COMPACT = Pattern.compile("\\d{18}");
     private static final Pattern AMOUNT = Pattern.compile("RSD(\\d{1,12})(?:,(\\d{1,2}))?");
     private static final Pattern REFERENCE = Pattern.compile("00(\\d{18})");
     private static final String PURPOSE = "Uplata parking usluge";
@@ -40,8 +41,8 @@ public class IpsQrCodeService {
             throw new BankException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "QR placanje zahteva dinarski racun primaoca");
         }
-        String accountNumber = recipient.getAccountNumber().replace("-", "");
-        if (!ACCOUNT.matcher(accountNumber).matches()) {
+        String accountNumber = normalizeAndValidateAccountNumber(recipient.getAccountNumber());
+        if (accountNumber == null) {
             throw new BankException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Racun primaoca nije ispravan za NBS IPS QR kod");
         }
@@ -62,7 +63,7 @@ public class IpsQrCodeService {
         String payload = "K:PR|V:01|C:1|R:" + accountNumber
                 + "|N:" + recipientName
                 + "|I:RSD" + amount.toPlainString().replace('.', ',')
-                + "|SF:221|S:" + PURPOSE
+                + "|SF:289|S:" + PURPOSE
                 + "|RO:00" + session.getQrReference();
         return new QrCode(payload, amount, accountNumber, recipientName, session.getQrReference());
     }
@@ -86,9 +87,10 @@ public class IpsQrCodeService {
         }
         Matcher amountMatcher = AMOUNT.matcher(values[5]);
         Matcher referenceMatcher = REFERENCE.matcher(values[8]);
+        String accountNumber = normalizeAccountNumber(values[3]);
         if (!"PR".equals(values[0]) || !"01".equals(values[1]) || !"1".equals(values[2])
-                || !ACCOUNT.matcher(values[3]).matches() || values[4].isBlank() || values[4].length() > 70
-                || !amountMatcher.matches() || !"221".equals(values[6]) || !PURPOSE.equals(values[7])
+                || accountNumber == null || values[4].isBlank() || values[4].length() > 70
+                || !amountMatcher.matches() || !"289".equals(values[6]) || !PURPOSE.equals(values[7])
                 || !referenceMatcher.matches()) {
             throw invalidPayload();
         }
@@ -101,7 +103,47 @@ public class IpsQrCodeService {
         if (amount.signum() <= 0 || amount.compareTo(new BigDecimal("999999999999.99")) > 0) {
             throw invalidPayload();
         }
-        return new ParsedPayload(values[3], values[4], amount, referenceMatcher.group(1));
+        return new ParsedPayload(accountNumber, values[4], amount, referenceMatcher.group(1));
+    }
+
+    private static String normalizeAccountNumber(String value) {
+        if (value == null) {
+            return null;
+        }
+        if (ACCOUNT_FORMATTED.matcher(value).matches()) {
+            value = value.substring(0, 3) + value.substring(4, 17) + value.substring(18);
+        }
+        if (!ACCOUNT_COMPACT.matcher(value).matches()) {
+            return null;
+        }
+        return normalizeAndValidateAccountNumber(value);
+    }
+
+    private static String normalizeAndValidateAccountNumber(String value) {
+        if (value == null) {
+            return null;
+        }
+        String compact = value.replaceAll("[-\\s]", "");
+        if (!ACCOUNT_COMPACT.matcher(compact).matches()) {
+            return null;
+        }
+        String accountWithoutControl = compact.substring(0, 16);
+        int expectedControl = 98 - mod97(accountWithoutControl + "00");
+        int actualControl;
+        try {
+            actualControl = Integer.parseInt(compact.substring(16));
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+        return actualControl == expectedControl ? compact : null;
+    }
+
+    private static int mod97(String digits) {
+        int remainder = 0;
+        for (int i = 0; i < digits.length(); i++) {
+            remainder = (remainder * 10 + digits.charAt(i) - '0') % 97;
+        }
+        return remainder;
     }
 
     public String imageDataUri(String payload) {

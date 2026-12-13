@@ -28,6 +28,10 @@ public class CheckoutController {
             if (result.isPresent()) {
                 return "redirect:" + result.get();
             }
+            var resumeUrl = paymentService.resumePendingUrl(paymentId);
+            if (resumeUrl.isPresent()) {
+                return "redirect:" + resumeUrl.get();
+            }
             model.addAttribute("message", "Placanje je vec zapoceto. Zavrsite ga u kartici u kojoj ste ga otvorili. "
                     + "Ako ste je zatvorili, link za placanje uskoro istice i tada mozete ponovo pokrenuti placanje.");
             return "checkout-message";

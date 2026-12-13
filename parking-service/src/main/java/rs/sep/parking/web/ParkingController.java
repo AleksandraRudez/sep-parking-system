@@ -142,6 +142,18 @@ public class ParkingController {
     public String retryPayment(@AuthenticationPrincipal UserDetails user, @PathVariable UUID sessionId,
                                RedirectAttributes redirect) {
         try {
+            ParkingSession session = sessions.findById(sessionId, user.getUsername());
+            if (session.getStatus() != rs.sep.parking.session.ParkingSessionStatus.WAITING_FOR_PAYMENT) {
+                throw new IllegalArgumentException("Plaćanje za ovaj parking nalog više nije moguće.");
+            }
+            PspClient.PaymentStatus payment = psp.statusByOrder(session.getMerchantOrderId());
+            sessions.recordPaymentStatus(session.getMerchantOrderId(), payment.status(),
+                    payment.globalTransactionId());
+            session = sessions.findById(sessionId, user.getUsername());
+            if (session.getStatus() != rs.sep.parking.session.ParkingSessionStatus.WAITING_FOR_PAYMENT) {
+                redirect.addFlashAttribute("message", "Status parking naloga je ažuriran.");
+                return "redirect:/";
+            }
             ParkingSession initialized = sessions.initializePayment(sessionId, user.getUsername(), psp);
             return "redirect:" + initialized.getPaymentUrl();
         } catch (IllegalArgumentException | RestClientException e) {

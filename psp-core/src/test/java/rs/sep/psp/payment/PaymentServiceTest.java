@@ -239,6 +239,27 @@ class PaymentServiceTest {
         when(cardPlugin.checkStatus(t)).thenReturn(Optional.empty());
 
         assertThat(service.refreshPending(t.getId())).isEmpty();
+    }
+
+    @Test
+    void pendingPaymentReturnsTheOriginalProviderUrlForResume() {
+        PaymentTransaction t = transaction();
+        t.startPayment("CARD", "000001", NOW);
+        t.assignExternalPayment("BANK-1", "http://bank/pay/BANK-1");
+        when(transactions.findById(t.getId())).thenReturn(Optional.of(t));
+
+        assertThat(service.resumePendingUrl(t.getId())).hasValue(URI.create("http://bank/pay/BANK-1"));
+    }
+
+    @Test
+    void expiredPendingPaymentCannotBeResumed() {
+        PaymentTransaction t = new PaymentTransaction(merchant, "ORDER-EXPIRED", NOW,
+                new BigDecimal("100.00"), "RSD", NOW.minusSeconds(1));
+        t.startPayment("CARD", "000001", NOW.minusSeconds(2));
+        t.assignExternalPayment("BANK-1", "http://bank/pay/BANK-1");
+        when(transactions.findById(t.getId())).thenReturn(Optional.of(t));
+
+        assertThat(service.resumePendingUrl(t.getId())).isEmpty();
         assertThat(t.getStatus()).isEqualTo(TransactionStatus.PENDING);
     }
 

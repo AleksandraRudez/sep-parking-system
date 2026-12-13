@@ -105,6 +105,12 @@ public class ParkingSessionService {
                 .orElseThrow(() -> new IllegalArgumentException("Parking nalog nije pronađen."));
     }
 
+    @Transactional(readOnly = true)
+    public ParkingSession findById(UUID sessionId, String email) {
+        return sessions.findByIdAndAccountEmail(sessionId, email)
+                .orElseThrow(() -> new IllegalArgumentException("Parking nalog nije pronađen."));
+    }
+
     @Transactional
     public void recordPaymentStatus(String merchantOrderId, String paymentStatus) {
         recordPaymentStatus(merchantOrderId, paymentStatus, null);

@@ -42,6 +42,9 @@ public class PaymentTransaction {
     /** ID placanja kod spoljnog servisa (npr. PAYMENT_ID banke). */
     private String externalPaymentId;
 
+    /** Adresa banke na kojoj kupac moze da nastavi vec pokrenuto placanje. */
+    private String providerPaymentUrl;
+
     private String globalTransactionId;
     private Instant acquirerTimestamp;
 
@@ -103,6 +106,12 @@ public class PaymentTransaction {
         this.updatedAt = Instant.now();
     }
 
+    public void assignExternalPayment(String externalPaymentId, String providerPaymentUrl) {
+        this.externalPaymentId = externalPaymentId;
+        this.providerPaymentUrl = providerPaymentUrl;
+        this.updatedAt = Instant.now();
+    }
+
     /**
      * Upisuje konacan ishod. Vraca false ako je ishod vec ranije upisan (npr. banka je poslala
      * callback, a PSP je u medjuvremenu i sam proverio status), pa se obavestenje ne salje dvaput.
@@ -156,6 +165,7 @@ public class PaymentTransaction {
     public String getStan() { return stan; }
     public Instant getPspTimestamp() { return pspTimestamp; }
     public String getExternalPaymentId() { return externalPaymentId; }
+    public String getProviderPaymentUrl() { return providerPaymentUrl; }
     public String getGlobalTransactionId() { return globalTransactionId; }
     public Instant getAcquirerTimestamp() { return acquirerTimestamp; }
     public Instant getExpiresAt() { return expiresAt; }
