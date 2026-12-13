@@ -69,6 +69,10 @@ public class ParkingSession {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
+    /** ID transakcije koji je dodelio servis za placanje (banka), dobijen od PSP-a. */
+    @Column(name = "global_transaction_id", length = 64)
+    private String globalTransactionId;
+
     protected ParkingSession() {
     }
 
@@ -90,11 +94,16 @@ public class ParkingSession {
     }
 
     public boolean recordPayment(String paymentStatus, Instant now) {
+        return recordPayment(paymentStatus, null, now);
+    }
+
+    public boolean recordPayment(String paymentStatus, String globalTransactionId, Instant now) {
         if (status != ParkingSessionStatus.WAITING_FOR_PAYMENT) {
             return false;
         }
         switch (paymentStatus) {
             case "SUCCESS" -> {
+                this.globalTransactionId = globalTransactionId;
                 status = ParkingSessionStatus.ACTIVE;
                 startedAt = now;
                 expiresAt = now.plusSeconds(durationMinutes * 60L);
@@ -127,4 +136,5 @@ public class ParkingSession {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getStartedAt() { return startedAt; }
     public Instant getExpiresAt() { return expiresAt; }
+    public String getGlobalTransactionId() { return globalTransactionId; }
 }

@@ -21,4 +21,6 @@ public interface ParkingVehicleRepository extends JpaRepository<ParkingVehicle, 
     Optional<ParkingVehicle> findByIdAndAccountEmailForUpdate(@Param("id") UUID id, @Param("email") String email);
 
     boolean existsByAccountIdAndLicensePlate(UUID accountId, String licensePlate);
+
+    Optional<ParkingVehicle> findByAccountIdAndLicensePlate(UUID accountId, String licensePlate);
 }
