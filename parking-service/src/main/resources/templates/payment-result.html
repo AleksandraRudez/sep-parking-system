@@ -31,6 +31,27 @@
         </p>
         <p class="muted" th:if="${parkingSession.status.name() == 'EXPIRED'}">Parking sesija je istekla.</p>
     </div>
+    <div th:if="${extension}">
+        <p>Nalog produženja: <strong th:text="${extension.merchantOrderId}"></strong></p>
+        <p>Vozilo i zona: <strong th:text="|${extension.session.vehicle.licensePlate}, ${extension.session.zone.name}|"></strong></p>
+        <p>Produženje: <strong th:text="|${extension.durationMinutes} min, ${extension.amount} ${extension.currency}|"></strong></p>
+        <p>Status: <strong th:text="${extension.status.displayName}"></strong></p>
+        <p class="muted" th:if="${extension.globalTransactionId != null}">
+            ID transakcije: <span th:text="${extension.globalTransactionId}"></span>
+        </p>
+        <p class="muted" th:if="${extension.status.name() == 'WAITING_FOR_PAYMENT'}">
+            Čeka se potvrda plaćanja. Vreme isteka se ne menja dok PSP ne potvrdi uplatu.
+        </p>
+        <p class="notice error" th:if="${extension.status.name() == 'PAYMENT_FAILED'}">
+            Plaćanje nije uspelo. Ranije plaćeno vreme parkiranja nije promenjeno.
+        </p>
+        <p class="notice error" th:if="${extension.status.name() == 'REFUND_REQUIRED'}">
+            Potvrda uplate je stigla prekasno da bi se sesija produžila. Iznos je označen za povraćaj.
+        </p>
+        <p>Parking važi do:
+            <strong th:text="${#temporals.format(extension.session.expiresAt.atZone(timeZone), 'dd.MM.yyyy. HH:mm')}"></strong>
+        </p>
+    </div>
     <a class="button link-button" th:href="@{/}">Nazad na parking</a>
 </main>
 <script th:src="@{/assets/parking.js}" defer></script>

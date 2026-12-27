@@ -27,10 +27,14 @@ public class PspClient {
     }
 
     public InitResponse initialize(ParkingSession session) {
+        return initialize(session.getAmount(), session.getCurrency(), session.getMerchantOrderId());
+    }
+
+    public InitResponse initialize(BigDecimal amount, String currency, String merchantOrderId) {
         InitResponse response = restClient.post()
                 .uri("/api/v1/payments")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(new InitRequest(session.getAmount(), session.getCurrency(), session.getMerchantOrderId(), Instant.now()))
+                .body(new InitRequest(amount, currency, merchantOrderId, Instant.now()))
                 .retrieve()
                 .body(InitResponse.class);
         if (response == null || response.paymentUrl() == null || response.paymentUrl().isBlank()

@@ -23,4 +23,12 @@ Flyway kreira tabele, a servis pri prvom pokretanju ubacuje demonstracione zone 
 
 Parking nalog ostaje u statusu čekanja dok PSP ne potvrdi uplatu. Potvrda se proverava HMAC potpisanim webhook-om; povratak kupca sa PSP stranice nije sam po sebi dokaz plaćanja. Kod prekida veze korisnik može ponoviti inicijalizaciju za isti merchant order ID.
 
-KT1 ne obuhvata produženje aktivne sesije, obaveštenja o isteku, istoriju plaćanja ni dodatne načine plaćanja.
+## Produženje sesije
+
+Svako produženje je nova kupovina (`parking_extensions`, nalog `PARK-EXT-...`) sa svojom PSP transakcijom, vezana za postojeću sesiju. Pravila su po zoni: da li je dozvoljeno, najviše puta, najduže ukupno trajanje i radno vreme naplate.
+
+- Sesija se produžava samo posle potvrđenog `SUCCESS`; neuspeh ne menja već plaćeno vreme.
+- **Istovremeni zahtevi:** sesija ima najviše jedno započeto produženje. Ponovljen isti zahtev nastavlja isto plaćanje, a drugačiji se odbija.
+- **Istek tokom plaćanja:** ako je produženje započeto dok je sesija bila aktivna, uplata važi i kada potvrda stigne posle isteka, a vreme se dodaje na stari istek. Ako bi i novi istek već prošao, produženje dobija status `REFUND_REQUIRED`. Dok plaćanje traje, za isto vozilo ne može da se kupi nova sesija.
+
+Obaveštenja o isteku i sam povraćaj novca još nisu urađeni.
