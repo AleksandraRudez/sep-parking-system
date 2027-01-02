@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="sr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Produženje parkinga | Parking</title>
+    <link rel="stylesheet" th:href="@{/assets/parking.css}">
+</head>
+<body>
+<main class="auth-card">
+    <a class="brand" th:href="@{/}">Parking servis</a>
+    <h1>Produženje parkinga</h1>
+    <p>Vozilo: <strong th:text="${offer.session.vehicle.licensePlate}"></strong></p>
+    <p>Zona: <strong th:text="${offer.session.zone.name}"></strong></p>
+    <p th:if="${offer.session.expiresAt != null}">Važi do:
+        <strong th:text="${#temporals.format(offer.session.expiresAt.atZone(timeZone), 'dd.MM.yyyy. HH:mm')}"></strong>
+        <span class="remaining" th:if="${offer.session.status.name() == 'ACTIVE'}"
+              th:attr="data-expires-at=${offer.session.expiresAt.toEpochMilli()}"></span>
+    </p>
+
+    <form th:if="${offer.waiting}" method="post" class="stack"
+          th:action="@{/parking-sessions/{id}/extension/payment(id=${offer.session.id})}">
+        <p class="notice">Produženje ove sesije je već započeto i čeka uplatu.</p>
+        <button type="submit">Nastavi plaćanje</button>
+    </form>
+
+    <p class="notice error" th:if="${!offer.waiting and !offer.check.allowed}" th:text="${offer.check.reason}"></p>
+
+    <form th:if="${!offer.waiting and offer.check.allowed}" method="post" class="stack"
+          th:action="@{/parking-sessions/{id}/extension(id=${offer.session.id})}">
+        <label for="durationMinutes">Produži za</label>
+        <select id="durationMinutes" name="durationMinutes" required>
+            <option th:each="option : ${offer.options}" th:value="${option.minutes}"
+                    th:text="|${option.minutes} min, ${option.amount} RSD (do ${#temporals.format(option.newExpiresAt.atZone(timeZone), 'HH:mm')})|">
+            </option>
+        </select>
+        <button type="submit">Nastavi na plaćanje</button>
+    </form>
+    <a class="button secondary link-button" th:href="@{/}">Nazad na parking</a>
+</main>
+<script th:src="@{/assets/parking.js}" defer></script>
+</body>
+</html>

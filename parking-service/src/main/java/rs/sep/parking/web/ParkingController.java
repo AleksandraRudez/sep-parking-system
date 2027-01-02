@@ -17,7 +17,10 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.bind.annotation.PathVariable;
 import rs.sep.parking.account.ParkingAccountService;
+import rs.sep.parking.payment.PaymentStatusRecorder;
 import rs.sep.parking.payment.PspClient;
+import rs.sep.parking.session.ParkingExtension;
+import rs.sep.parking.session.ParkingExtensionService;
 import rs.sep.parking.session.ParkingSession;
 import rs.sep.parking.session.ParkingSessionService;
 import rs.sep.parking.zone.ParkingZoneRepository;
@@ -31,13 +34,18 @@ public class ParkingController {
     private final ParkingSessionService sessions;
     private final ParkingZoneRepository zones;
     private final PspClient psp;
+    private final ParkingExtensionService extensions;
+    private final PaymentStatusRecorder payments;
 
     public ParkingController(ParkingAccountService accounts, ParkingSessionService sessions,
-                             ParkingZoneRepository zones, PspClient psp) {
+                             ParkingZoneRepository zones, PspClient psp,
+                             ParkingExtensionService extensions, PaymentStatusRecorder payments) {
         this.accounts = accounts;
         this.sessions = sessions;
         this.zones = zones;
         this.psp = psp;
+        this.extensions = extensions;
+        this.payments = payments;
     }
 
     /** Broj parking sesija po stranici istorije. */
@@ -52,6 +60,7 @@ public class ParkingController {
         Page<ParkingSession> sessionPage = sessions.sessionsFor(user.getUsername(), page, PAGE_SIZE);
         model.addAttribute("sessionPage", sessionPage);
         model.addAttribute("sessions", sessionPage.getContent());
+        model.addAttribute("extensions", extensions.forSessions(sessionPage.getContent()));
         return "index";
     }
 
@@ -166,6 +175,9 @@ public class ParkingController {
     public String paymentResult(@AuthenticationPrincipal UserDetails user,
                                 @RequestParam String merchantOrderId,
                                 Model model) {
+        if (ParkingExtension.isExtensionOrder(merchantOrderId)) {
+            return extensionResult(user, merchantOrderId, model);
+        }
         ParkingSession session;
         try {
             session = sessions.findByOrderId(merchantOrderId, user.getUsername());
@@ -181,6 +193,22 @@ public class ParkingController {
             return "payment-result";
         }
         model.addAttribute("parkingSession", session);
+        return "payment-result";
+    }
+
+    private String extensionResult(UserDetails user, String merchantOrderId, Model model) {
+        try {
+            extensions.findByOrderId(merchantOrderId, user.getUsername());
+            try {
+                payments.record(psp.statusByOrder(merchantOrderId));
+            } catch (RestClientException e) {
+                model.addAttribute("error", "Status plaćanja trenutno nije dostupan. Sesija će se produžiti "
+                        + "tek nakon potvrde PSP-a.");
+            }
+            model.addAttribute("extension", extensions.findByOrderId(merchantOrderId, user.getUsername()));
+        } catch (IllegalArgumentException e) {
+            model.addAttribute("error", e.getMessage());
+        }
         return "payment-result";
     }
 

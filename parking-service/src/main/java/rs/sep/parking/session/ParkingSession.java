@@ -129,6 +129,25 @@ public class ParkingSession {
         return true;
     }
 
+    /**
+     * Dodaje placeno vreme na dosadasnji istek. Sesija koja je istekla dok se produzenje placalo ponovo
+     * postaje aktivna.
+     *
+     * @return false ako bi i novi istek vec prosao, pa sesija nije menjana
+     */
+    boolean extend(int minutes, Instant now) {
+        if (status != ParkingSessionStatus.ACTIVE && status != ParkingSessionStatus.EXPIRED) {
+            return false;
+        }
+        Instant extended = expiresAt.plusSeconds(minutes * 60L);
+        if (!extended.isAfter(now)) {
+            return false;
+        }
+        expiresAt = extended;
+        status = ParkingSessionStatus.ACTIVE;
+        return true;
+    }
+
     public void expireIfPast(Instant now) {
         if (status == ParkingSessionStatus.ACTIVE && expiresAt != null && !expiresAt.isAfter(now)) {
             status = ParkingSessionStatus.EXPIRED;

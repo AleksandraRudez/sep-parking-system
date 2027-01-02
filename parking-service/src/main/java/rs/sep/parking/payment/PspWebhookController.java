@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import rs.sep.parking.config.ParkingProperties;
-import rs.sep.parking.session.ParkingSessionService;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -23,14 +22,14 @@ public class PspWebhookController {
 
     private static final Logger log = LoggerFactory.getLogger(PspWebhookController.class);
 
-    private final ParkingSessionService sessions;
+    private final PaymentStatusRecorder payments;
     private final ObjectMapper objectMapper;
     private final HmacSigner signer;
     private final Clock clock;
 
-    public PspWebhookController(ParkingSessionService sessions, ObjectMapper objectMapper,
+    public PspWebhookController(PaymentStatusRecorder payments, ObjectMapper objectMapper,
                                ParkingProperties properties, Clock clock) throws NoSuchAlgorithmException {
-        this.sessions = sessions;
+        this.payments = payments;
         this.objectMapper = objectMapper;
         this.clock = clock;
         byte[] apiKeyHash = MessageDigest.getInstance("SHA-256")
@@ -62,7 +61,7 @@ public class PspWebhookController {
             return ResponseEntity.badRequest().build();
         }
         try {
-            sessions.recordPaymentStatus(payment);
+            payments.record(payment);
         } catch (IllegalArgumentException e) {
             log.warn("PSP webhook se odnosi na nepoznat parking nalog: {}", payment.merchantOrderId());
             return ResponseEntity.notFound().build();

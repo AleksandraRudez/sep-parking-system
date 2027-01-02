@@ -32,14 +32,17 @@ public class ParkingSessionService {
     private final ParkingVehicleRepository vehicles;
     private final ParkingZoneRepository zones;
     private final ParkingSessionRepository sessions;
+    private final ParkingExtensionRepository extensions;
     private final Clock clock;
 
     public ParkingSessionService(ParkingAccountRepository accounts, ParkingVehicleRepository vehicles,
-                                 ParkingZoneRepository zones, ParkingSessionRepository sessions, Clock clock) {
+                                 ParkingZoneRepository zones, ParkingSessionRepository sessions,
+                                 ParkingExtensionRepository extensions, Clock clock) {
         this.accounts = accounts;
         this.vehicles = vehicles;
         this.zones = zones;
         this.sessions = sessions;
+        this.extensions = extensions;
         this.clock = clock;
     }
 
@@ -70,10 +73,13 @@ public class ParkingSessionService {
         ParkingZone zone = zones.findByCodeAndActiveTrue(zoneCode)
                 .orElseThrow(() -> new IllegalArgumentException("Izabrana parking zona nije dostupna."));
         BigDecimal amount = ParkingPricing.calculate(zone, durationMinutes);
-        sessions.findAllByVehicleIdAndStatus(vehicleId, ParkingSessionStatus.ACTIVE)
-                .forEach(session -> session.expireIfPast(clock.instant()));
+        sessions.expirePast(email, clock.instant());
         if (sessions.existsByVehicleIdAndStatusIn(vehicleId, UNAVAILABLE_VEHICLE_STATUSES)) {
             throw new IllegalArgumentException("Za ovo vozilo već postoji aktivna ili nezavršena parking sesija.");
+        }
+        // Sesija je mozda istekla, ali uplata produzenja koja je u toku moze ponovo da je aktivira
+        if (extensions.existsBySessionVehicleIdAndStatus(vehicleId, ParkingExtensionStatus.WAITING_FOR_PAYMENT)) {
+            throw new IllegalArgumentException("Za ovo vozilo je u toku plaćanje produženja. Sačekajte ishod.");
         }
 
         String merchantOrderId = "PARK-" + UUID.randomUUID();
@@ -157,18 +163,15 @@ public class ParkingSessionService {
 
     @Transactional
     public List<ParkingSession> sessionsFor(String email) {
-        List<ParkingSession> accountSessions = sessions.findAllByAccountEmailOrderByCreatedAtDesc(email);
-        accountSessions.forEach(session -> session.expireIfPast(clock.instant()));
-        return accountSessions;
+        sessions.expirePast(email, clock.instant());
+        return sessions.findAllByAccountEmailOrderByCreatedAtDesc(email);
     }
 
     /** Jedna stranica istorije parking sesija (stranice se broje od 0). */
     @Transactional
     public Page<ParkingSession> sessionsFor(String email, int page, int size) {
-        Page<ParkingSession> result = sessions.findByAccountEmailOrderByCreatedAtDesc(email,
-                PageRequest.of(Math.max(page, 0), size));
-        result.forEach(session -> session.expireIfPast(clock.instant()));
-        return result;
+        sessions.expirePast(email, clock.instant());
+        return sessions.findByAccountEmailOrderByCreatedAtDesc(email, PageRequest.of(Math.max(page, 0), size));
     }
 
     private static String normalizePlate(String rawLicensePlate) {

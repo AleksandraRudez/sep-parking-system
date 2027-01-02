@@ -54,6 +54,7 @@ button:hover, .button:hover { background: #0e548c; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .7rem; border-bottom: 1px solid #e5eaf0; text-align: left; white-space: nowrap; }
+tr.extension td { color: #607087; background: #f8fafc; }
 .status { font-size: .85rem; font-weight: 700; }
 
 @media (max-width: 600px) {

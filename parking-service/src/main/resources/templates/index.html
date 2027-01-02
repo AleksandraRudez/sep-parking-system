@@ -30,6 +30,11 @@
                 <h3 th:text="${zone.name}"></h3>
                 <p><strong th:text="${zone.hourlyRate}"></strong> RSD / sat</p>
                 <p class="muted">Najduže trajanje: <span th:text="${zone.maxDurationMinutes}"></span> min</p>
+                <p class="muted" th:if="${zone.extensionAllowed}"
+                   th:text="|Produženje: najviše ${zone.maxExtensions} puta, ukupno do ${zone.maxTotalMinutes} min|"></p>
+                <p class="muted" th:unless="${zone.extensionAllowed}">Produženje nije dozvoljeno</p>
+                <p class="muted" th:text="${zone.chargingFrom == null} ? 'Naplata: 0-24'
+                        : |Naplata: ${zone.chargingFrom}-${zone.chargingTo}|"></p>
                 <p class="muted">Oznaka zone: <span th:text="${zone.code}"></span></p>
             </article>
         </div>
@@ -88,7 +93,8 @@
                 <tr><th>Vozilo</th><th>Zona</th><th>Trajanje</th><th>Iznos</th><th>Status</th><th>Važi do</th><th>ID transakcije</th><th></th></tr>
                 </thead>
                 <tbody>
-                <tr th:each="parkingSession : ${sessions}">
+                <th:block th:each="parkingSession : ${sessions}" th:with="ext=${extensions.get(parkingSession.id)}">
+                <tr>
                     <td th:text="${parkingSession.vehicle.licensePlate}"></td>
                     <td th:text="${parkingSession.zone.name}"></td>
                     <td th:text="|${parkingSession.durationMinutes} min|"></td>
@@ -111,8 +117,26 @@
                                 Nastavi do PSP-a
                             </button>
                         </form>
+                        <a class="button secondary" th:if="${ext.allowed}"
+                           th:href="@{/parking-sessions/{id}/extension(id=${parkingSession.id})}">Produži</a>
+                        <form th:if="${ext.waiting}" method="post"
+                              th:action="@{/parking-sessions/{id}/extension/payment(id=${parkingSession.id})}">
+                            <button class="button secondary" type="submit">Nastavi plaćanje produženja</button>
+                        </form>
                     </td>
                 </tr>
+                <tr class="extension" th:each="extension : ${ext.history}">
+                    <td colspan="2">↳ Produženje</td>
+                    <td th:text="|+${extension.durationMinutes} min|"></td>
+                    <td th:text="|${extension.amount} ${extension.currency}|"></td>
+                    <td><span class="status" th:text="${extension.status.displayName}"></span></td>
+                    <td th:text="${extension.newExpiresAt != null
+                            ? #temporals.format(extension.newExpiresAt.atZone(timeZone), 'dd.MM.yyyy. HH:mm')
+                            : '—'}"></td>
+                    <td class="muted" th:text="${extension.globalTransactionId ?: '—'}"></td>
+                    <td></td>
+                </tr>
+                </th:block>
                 </tbody>
             </table>
         </div>
