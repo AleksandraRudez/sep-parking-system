@@ -2,8 +2,11 @@ package rs.sep.bank.payment;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+
+import java.time.Duration;
 
 /**
  * Banka je "najdalji" sistem i jedina zna da kupac nije platio. Zato ona sama, na svakih 30 s, zatvara
@@ -16,9 +19,12 @@ public class ExpiredPaymentJob {
     private static final Logger log = LoggerFactory.getLogger(ExpiredPaymentJob.class);
 
     private final PaymentSessionService sessions;
+    private final Duration stuckAfter;
 
-    public ExpiredPaymentJob(PaymentSessionService sessions) {
+    public ExpiredPaymentJob(PaymentSessionService sessions,
+                             @Value("${bank.processing-timeout:60s}") Duration stuckAfter) {
         this.sessions = sessions;
+        this.stuckAfter = stuckAfter;
     }
 
     @Scheduled(fixedDelayString = "${bank.expiry-check-interval:30s}", initialDelayString = "10s")
@@ -30,6 +36,16 @@ public class ExpiredPaymentJob {
             }
         } catch (RuntimeException e) {
             log.error("Zatvaranje isteklih formi nije uspelo", e);
+        }
+    }
+
+    /** Placanja koja su ostala u obradi kada je banka pala; bez ovoga bi PSP i parking zauvek cekali ishod. */
+    @Scheduled(fixedDelayString = "${bank.expiry-check-interval:30s}", initialDelayString = "10s")
+    public void recoverStuckPayments() {
+        try {
+            sessions.recoverStuck(stuckAfter);
+        } catch (RuntimeException e) {
+            log.error("Oporavak prekinutih placanja nije uspeo", e);
         }
     }
 }

@@ -22,6 +22,16 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+  # Bez ovoga bi poziv servisa koji se "zaglavio" cekao neograniceno i zaustavio i zakazanu proveru statusa
+  http:
+    client:
+      connect-timeout: 3s
+      read-timeout: 5s
+  # Ponavljanje webhook-a i provera statusa ne cekaju jedno drugo (spor prodavac ne zaustavlja rekoncilijaciju)
+  task:
+    scheduling:
+      pool:
+        size: 4
   security:
     oauth2:
       resourceserver:
@@ -53,6 +63,18 @@ psp:
     hmac-secret: ${BANK_PSP_HMAC_SECRET}
     # Oznaka ovog PSP-a kod banke (banka proverava da li PSP zastupa prodavca)
     psp-id: PSP-SEP
+  # Placanje kriptovalutom: ETH na testnoj mrezi Sepolia. Javni cvorovi i kurs rade bez naloga i API kljuca.
+  crypto:
+    rpc-urls: https://ethereum-sepolia-rpc.publicnode.com,https://sepolia.drpc.org
+    chain-id: 11155111
+    network-name: Sepolia
+    # Blok stize na oko 12 s, pa su 3 potvrde oko pola minuta
+    confirmations: 3
+    scan-interval: 5s
+    late-grace: 2m
+    rate-url: https://api.coinbase.com/v2/exchange-rates?currency=ETH
+    rate-max-age: 5m
+    explorer-url: https://sepolia.etherscan.io
   # Outbox obavestenja prodavca: ponavljanje sa sve duzim razmakom (10 s, 20 s, 40 s, ... najvise 30 min)
   webhook:
     max-attempts: 8

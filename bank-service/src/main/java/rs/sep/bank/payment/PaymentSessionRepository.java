@@ -1,6 +1,8 @@
 package rs.sep.bank.payment;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -13,6 +15,11 @@ public interface PaymentSessionRepository extends JpaRepository<PaymentSession, 
 
     @Query("select s from PaymentSession s join fetch s.merchant where s.id = :id")
     Optional<PaymentSession> findWithMerchant(UUID id);
+
+    /** Zakljucava placanje dok se odlucuje o ishodu, da ga obrada i oporavak ne bi zavrsili razlicito. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from PaymentSession s where s.id = :id")
+    Optional<PaymentSession> findByIdForUpdate(UUID id);
 
     @Query("""
             select s from PaymentSession s
@@ -55,6 +62,13 @@ public interface PaymentSessionRepository extends JpaRepository<PaymentSession, 
              where s.id = :id and s.status = rs.sep.bank.payment.PaymentSessionStatus.CREATED and s.expiresAt <= :now
             """)
     int expireIfUnused(UUID id, Instant now);
+
+    /** Placanja cija je obrada zapoceta, a ishod nije upisan (npr. banka je pala usred obrade). */
+    @Query("""
+            select s.id from PaymentSession s
+             where s.status = rs.sep.bank.payment.PaymentSessionStatus.PROCESSING and s.updatedAt < :before
+            """)
+    List<UUID> findStuckIds(Instant before);
 
     /**
      * Zauzima formu za jedan pokusaj placanja. Uspeva samo jednom, i to samo dok forma vazi,

@@ -53,7 +53,7 @@ public class ParkingExtension {
     @Column(nullable = false, length = 32)
     private ParkingExtensionStatus status;
 
-    @Column(name = "global_transaction_id", length = 64)
+    @Column(name = "global_transaction_id", length = 100)
     private String globalTransactionId;
 
     @Column(name = "created_at", nullable = false)

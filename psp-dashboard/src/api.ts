@@ -39,6 +39,8 @@ export const adminApi = {
   paymentMethods: () => request<PaymentMethod[]>('GET', '/api/admin/payment-methods'),
   setAcquirer: (id: string, acquirerMerchantId: string) =>
     request<Merchant>('PUT', `/api/admin/merchants/${id}/acquirer`, { acquirerMerchantId }),
+  setCryptoWallet: (id: string, cryptoWalletAddress: string) =>
+    request<Merchant>('PUT', `/api/admin/merchants/${id}/crypto-wallet`, { cryptoWalletAddress }),
 }
 
 export const merchantApi = {

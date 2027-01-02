@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,6 +48,9 @@ public class ParkingController {
         this.extensions = extensions;
         this.payments = payments;
     }
+
+    private static final String PSP_UNAVAILABLE = "Servis za plaćanje trenutno nije dostupan. Parking nalog je "
+            + "sačuvan, pokušajte ponovo sa plaćanjem za koji trenutak.";
 
     /** Broj parking sesija po stranici istorije. */
     private static final int PAGE_SIZE = 10;
@@ -142,10 +146,12 @@ public class ParkingController {
                     durationMinutes);
             ParkingSession initialized = sessions.initializePayment(session.getId(), user.getUsername(), psp);
             return "redirect:" + initialized.getPaymentUrl();
-        } catch (IllegalArgumentException | RestClientException e) {
+        } catch (IllegalArgumentException e) {
             redirect.addFlashAttribute("error", e.getMessage());
-            return "redirect:/";
+        } catch (RestClientException e) {
+            redirect.addFlashAttribute("error", PSP_UNAVAILABLE);
         }
+        return "redirect:/";
     }
 
     @PostMapping("/parking-sessions/{sessionId}/payment")
@@ -156,8 +162,11 @@ public class ParkingController {
             if (session.getStatus() != rs.sep.parking.session.ParkingSessionStatus.WAITING_FOR_PAYMENT) {
                 throw new IllegalArgumentException("Plaćanje za ovaj parking nalog više nije moguće.");
             }
-            PspClient.PaymentStatus payment = psp.statusByOrder(session.getMerchantOrderId());
-            sessions.recordPaymentStatus(payment);
+            try {
+                sessions.recordPaymentStatus(psp.statusByOrder(session.getMerchantOrderId()));
+            } catch (HttpClientErrorException.NotFound e) {
+                // PSP nije bio dostupan pri kupovini, pa transakcija i ne postoji; pokrece se ispod
+            }
             session = sessions.findById(sessionId, user.getUsername());
             if (session.getStatus() != rs.sep.parking.session.ParkingSessionStatus.WAITING_FOR_PAYMENT) {
                 redirect.addFlashAttribute("message", "Status parking naloga je ažuriran.");
@@ -165,10 +174,12 @@ public class ParkingController {
             }
             ParkingSession initialized = sessions.initializePayment(sessionId, user.getUsername(), psp);
             return "redirect:" + initialized.getPaymentUrl();
-        } catch (IllegalArgumentException | RestClientException e) {
+        } catch (IllegalArgumentException e) {
             redirect.addFlashAttribute("error", e.getMessage());
-            return "redirect:/";
+        } catch (RestClientException e) {
+            redirect.addFlashAttribute("error", PSP_UNAVAILABLE);
         }
+        return "redirect:/";
     }
 
     @GetMapping("/payment/result")

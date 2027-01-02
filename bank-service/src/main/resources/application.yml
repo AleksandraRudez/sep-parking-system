@@ -21,6 +21,12 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+  # Bez ovoga bi poziv servisa koji se "zaglavio" cekao neograniceno i zaustavio i zakazanu proveru statusa
+  http:
+    client:
+      connect-timeout: 3s
+      read-timeout: 5s
+
 bank:
   public-url: http://localhost:8090
   mobile-app-url: http://localhost:5174
@@ -28,6 +34,8 @@ bank:
   payment-url-ttl: 10m
   # Koliko cesto banka zatvara istekle neiskoriscene forme i javlja PSP-u ishod EXPIRED
   expiry-check-interval: 30s
+  # Posle koliko se placanje koje je ostalo u PROCESSING smatra prekinutim (npr. banka je pala usred obrade)
+  processing-timeout: 60s
   # Kljuc za HMAC PAN-a i CVV-a u bazi
   card-hmac-key: ${BANK_CARD_HMAC_KEY}
   psp:

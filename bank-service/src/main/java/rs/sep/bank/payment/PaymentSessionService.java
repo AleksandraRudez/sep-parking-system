@@ -20,6 +20,7 @@ import rs.sep.bank.merchant.AcquirerMerchantRepository;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -133,11 +134,7 @@ public class PaymentSessionService {
             session = tx.execute(status -> authorize(id, pan, form, now));
         } catch (RuntimeException e) {
             log.error("Greska pri obradi placanja {}", id, e);
-            session = tx.execute(status -> {
-                PaymentSession s = sessions.findWithMerchant(id).orElseThrow();
-                s.fail("Interna greska banke", clock.instant());
-                return s;
-            });
+            session = failIfProcessing(id, "Interna greska banke");
         }
         pspNotifier.notifyOutcome(session);
         return new PaymentResult.Processed(session.getStatus(), message(session), returnUrl(session));
@@ -151,9 +148,42 @@ public class PaymentSessionService {
                 .orElseThrow(() -> new BankException(NOT_FOUND, "Transakcija ne postoji"));
         Instant now = clock.instant();
         if (session.getStatus() == PaymentSessionStatus.CREATED && !now.isBefore(session.getExpiresAt())) {
-            session.expire(now);
+            // UPDATE sa uslovom: istek ne sme da pregazi placanje koje je zavrseno u istom trenutku
+            sessions.expireIfUnused(session.getId(), now);
+            return sessions.findWithMerchant(session.getId()).orElseThrow();
         }
         return session;
+    }
+
+    /**
+     * Zavrsava kao ERROR placanja koja su ostala u PROCESSING (banka je pala usred obrade). Rezervacija novca i
+     * SUCCESS se upisuju u istoj transakciji baze, pa PROCESSING znaci da novac sigurno nije rezervisan.
+     *
+     * @return broj zatvorenih placanja
+     */
+    public int recoverStuck(Duration olderThan) {
+        int recovered = 0;
+        for (UUID id : sessions.findStuckIds(clock.instant().minus(olderThan))) {
+            PaymentSession session = failIfProcessing(id, "Obrada placanja je prekinuta");
+            if (session.getStatus() == PaymentSessionStatus.ERROR) {
+                log.warn("Obrada placanja {} je bila prekinuta; zatvoreno kao ERROR bez naplate", id);
+                pspNotifier.notifyOutcome(session, session.getPaymentMethod());
+                recovered++;
+            }
+        }
+        return recovered;
+    }
+
+    /** Ako je ishod u medjuvremenu vec upisan, ostaje takav kakav jeste. */
+    private PaymentSession failIfProcessing(UUID id, String reason) {
+        return tx.execute(status -> {
+            PaymentSession session = sessions.findByIdForUpdate(id).orElseThrow();
+            if (session.getStatus() == PaymentSessionStatus.PROCESSING) {
+                session.fail(reason, clock.instant());
+            }
+            // Prodavac je potreban za obavestenje PSP-a, koje se salje posle transakcije
+            return sessions.findWithMerchant(id).orElseThrow();
+        });
     }
 
     /**
@@ -188,7 +218,13 @@ public class PaymentSessionService {
     }
 
     private PaymentSession authorize(UUID id, String pan, CardForm form, Instant now) {
+        // Zakljucano do kraja transakcije: oporavak ne moze da zatvori placanje koje se upravo naplacuje
+        sessions.findByIdForUpdate(id).orElseThrow();
         PaymentSession session = sessions.findWithMerchant(id).orElseThrow();
+        if (session.getStatus() != PaymentSessionStatus.PROCESSING) {
+            log.warn("Placanje {} je u medjuvremenu zatvoreno ({}), ne naplacuje se", id, session.getStatus());
+            return session;
+        }
         String last4 = pan.substring(pan.length() - 4);
         Optional<Card> card = cards.findByPanHmacForUpdate(cardSecrets.panHmac(pan));
         YearMonth expiry = CardValidation.parseExpiry(form.expiry()).orElseThrow();

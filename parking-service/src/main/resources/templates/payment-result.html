@@ -3,6 +3,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- Dok ishod ne stigne, stranica sama ponovo proverava status -->
+    <meta http-equiv="refresh" content="5"
+          th:if="${(parkingSession != null and parkingSession.status.name() == 'WAITING_FOR_PAYMENT')
+                   or (extension != null and extension.status.name() == 'WAITING_FOR_PAYMENT')}">
     <title>Rezultat plaćanja | Parking</title>
     <link rel="stylesheet" th:href="@{/assets/parking.css}">
 </head>
@@ -15,7 +19,7 @@
         <p>Parking nalog: <strong th:text="${parkingSession.merchantOrderId}"></strong></p>
         <p>Status: <strong th:text="${parkingSession.status.displayName}"></strong></p>
         <p class="muted" th:if="${parkingSession.globalTransactionId != null}">
-            ID transakcije: <span th:text="${parkingSession.globalTransactionId}"></span>
+            ID transakcije: <span class="transaction-id" th:text="${parkingSession.globalTransactionId}"></span>
         </p>
         <p th:if="${parkingSession.status.name() == 'ACTIVE'}">
             Parking sesija je aktivna do
@@ -37,7 +41,7 @@
         <p>Produženje: <strong th:text="|${extension.durationMinutes} min, ${extension.amount} ${extension.currency}|"></strong></p>
         <p>Status: <strong th:text="${extension.status.displayName}"></strong></p>
         <p class="muted" th:if="${extension.globalTransactionId != null}">
-            ID transakcije: <span th:text="${extension.globalTransactionId}"></span>
+            ID transakcije: <span class="transaction-id" th:text="${extension.globalTransactionId}"></span>
         </p>
         <p class="muted" th:if="${extension.status.name() == 'WAITING_FOR_PAYMENT'}">
             Čeka se potvrda plaćanja. Vreme isteka se ne menja dok PSP ne potvrdi uplatu.

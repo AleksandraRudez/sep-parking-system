@@ -107,7 +107,7 @@
                         <span class="remaining" th:if="${parkingSession.status.name() == 'ACTIVE'}"
                               th:attr="data-expires-at=${parkingSession.expiresAt.toEpochMilli()}"></span>
                     </td>
-                    <td class="muted" th:text="${parkingSession.globalTransactionId != null ? parkingSession.globalTransactionId : '—'}"></td>
+                    <td class="muted transaction-id" th:text="${parkingSession.globalTransactionId != null ? parkingSession.globalTransactionId : '—'}"></td>
                     <td>
                         <form th:if="${parkingSession.status.name() == 'WAITING_FOR_PAYMENT'}" method="post"
                               th:action="@{/parking-sessions/{id}/payment(id=${parkingSession.id})}">
@@ -133,7 +133,7 @@
                     <td th:text="${extension.newExpiresAt != null
                             ? #temporals.format(extension.newExpiresAt.atZone(timeZone), 'dd.MM.yyyy. HH:mm')
                             : '—'}"></td>
-                    <td class="muted" th:text="${extension.globalTransactionId ?: '—'}"></td>
+                    <td class="muted transaction-id" th:text="${extension.globalTransactionId ?: '—'}"></td>
                     <td></td>
                 </tr>
                 </th:block>

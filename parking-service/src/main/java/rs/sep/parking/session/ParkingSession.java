@@ -74,7 +74,7 @@ public class ParkingSession {
     private Instant expiresAt;
 
     /** ID transakcije koji je dodelio servis za placanje (banka), dobijen od PSP-a. */
-    @Column(name = "global_transaction_id", length = 64)
+    @Column(name = "global_transaction_id", length = 100)
     private String globalTransactionId;
 
     protected ParkingSession() {
@@ -127,6 +127,13 @@ public class ParkingSession {
             default -> throw new IllegalArgumentException("Nepoznat status PSP transakcije: " + paymentStatus);
         }
         return true;
+    }
+
+    /** PSP ne zna za ovaj nalog, dakle placanje nije ni pokrenuto; nalog se zatvara da vozilo ne ostane zauzeto. */
+    public void abandon() {
+        if (status == ParkingSessionStatus.WAITING_FOR_PAYMENT && pspPaymentId == null) {
+            status = ParkingSessionStatus.PAYMENT_FAILED;
+        }
     }
 
     /**

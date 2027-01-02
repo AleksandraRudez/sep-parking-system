@@ -39,6 +39,9 @@ public class Merchant {
     /** MERCHANT_ID koji je Acquirer banka dodelila ovom prodavcu (tabela 2 u specifikaciji). */
     private String acquirerMerchantId;
 
+    /** Ethereum adresa na koju prodavac prima kripto uplate. */
+    private String cryptoWalletAddress;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -74,6 +77,10 @@ public class Merchant {
         this.acquirerMerchantId = acquirerMerchantId;
     }
 
+    public void changeCryptoWalletAddress(String cryptoWalletAddress) {
+        this.cryptoWalletAddress = cryptoWalletAddress;
+    }
+
     public void changeApiKey(String apiKeyHash, String webhookSecretEnc) {
         this.apiKeyHash = apiKeyHash;
         this.webhookSecretEnc = webhookSecretEnc;
@@ -88,6 +95,7 @@ public class Merchant {
     public String getWebhookSecretEnc() { return webhookSecretEnc; }
     public MerchantUrls getUrls() { return urls; }
     public String getAcquirerMerchantId() { return acquirerMerchantId; }
+    public String getCryptoWalletAddress() { return cryptoWalletAddress; }
     public boolean isActive() { return active; }
     public Instant getCreatedAt() { return createdAt; }
 }

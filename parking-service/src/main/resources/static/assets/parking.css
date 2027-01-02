@@ -54,6 +54,9 @@ button:hover, .button:hover { background: #0e548c; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .7rem; border-bottom: 1px solid #e5eaf0; text-align: left; white-space: nowrap; }
+/* Hash kripto transakcije ima 66 znakova */
+.transaction-id { overflow-wrap: anywhere; }
+td.transaction-id { min-width: 15rem; white-space: normal; }
 tr.extension td { color: #607087; background: #f8fafc; }
 .status { font-size: .85rem; font-weight: 700; }
 

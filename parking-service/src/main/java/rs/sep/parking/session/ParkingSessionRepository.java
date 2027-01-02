@@ -25,13 +25,16 @@ public interface ParkingSessionRepository extends JpaRepository<ParkingSession, 
     @EntityGraph(attributePaths = {"vehicle", "zone"})
     Page<ParkingSession> findByAccountEmailOrderByCreatedAtDesc(String email, Pageable pageable);
 
-    /** Sesije koje i dalje cekaju ishod placanja, a placanje je pokrenuto pre zadatog trenutka. */
+    /**
+     * Nalozi koji i dalje cekaju ishod placanja, a napravljeni su pre zadatog trenutka. Ukljuceni su i oni za koje
+     * parking nije dobio odgovor na inicijalizaciju, jer PSP mozda ipak ima transakciju.
+     */
     @Query("""
             select s.merchantOrderId from ParkingSession s
              where s.status = rs.sep.parking.session.ParkingSessionStatus.WAITING_FOR_PAYMENT
-               and s.pspPaymentId is not null and s.createdAt < :before
+               and s.createdAt < :before
             """)
-    List<String> findOrderIdsWaitingForPaymentSince(@Param("before") Instant before);
+    List<String> findWaitingOrderIdsCreatedBefore(@Param("before") Instant before);
 
     Optional<ParkingSession> findByIdAndAccountEmail(UUID id, String email);
 

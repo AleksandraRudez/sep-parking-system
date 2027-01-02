@@ -59,3 +59,24 @@ h1 { font-size: 1.25rem; margin: 4px 0 20px; }
 
 .message { color: var(--muted); line-height: 1.5; }
 .secure { margin-top: 20px; font-size: 0.8rem; color: var(--muted); text-align: center; }
+
+.primary {
+  width: 100%;
+  padding: 14px 16px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--primary);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.primary:hover { background: var(--primary-hover); }
+.primary:disabled { opacity: 0.6; cursor: default; }
+.center { text-align: center; }
+.qr { display: block; margin: 0 auto 12px; }
+.copy { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; margin-bottom: 12px; font-size: 0.85rem; }
+.copy .label { grid-column: 1 / -1; color: var(--muted); }
+.copy code { overflow-wrap: anywhere; }
+.copy button { font: inherit; padding: 4px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.warning { padding: 10px 12px; font-size: 0.85rem; line-height: 1.45; background: #fff7e6; border: 1px solid #f3d18b; border-radius: 8px; }

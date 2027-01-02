@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import rs.sep.psp.merchant.dto.AcquirerMerchantRequest;
+import rs.sep.psp.merchant.dto.CryptoWalletRequest;
 import rs.sep.psp.merchant.dto.MerchantCreatedResponse;
 import rs.sep.psp.merchant.dto.MerchantResponse;
 import rs.sep.psp.merchant.dto.RegisterMerchantRequest;
@@ -41,6 +42,11 @@ public class AdminMerchantController {
     public MerchantResponse changeAcquirer(@PathVariable UUID id,
                                            @Valid @RequestBody AcquirerMerchantRequest request) {
         return merchantService.changeAcquirerMerchantId(id, request.acquirerMerchantId());
+    }
+
+    @PutMapping("/merchants/{id}/crypto-wallet")
+    public MerchantResponse changeCryptoWallet(@PathVariable UUID id, @Valid @RequestBody CryptoWalletRequest request) {
+        return merchantService.changeCryptoWallet(id, request.cryptoWalletAddress());
     }
 
     @GetMapping("/payment-methods")
