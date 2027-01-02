@@ -14,6 +14,7 @@ export function AdminPage() {
   const [showForm, setShowForm] = useState(false)
   const [created, setCreated] = useState<MerchantCreated | null>(null)
   const [acquirerFor, setAcquirerFor] = useState<Merchant | null>(null)
+  const [walletFor, setWalletFor] = useState<Merchant | null>(null)
 
   async function load() {
     try {
@@ -60,6 +61,7 @@ export function AdminPage() {
                 <th>Email</th>
                 <th>Aktivni načini plaćanja</th>
                 <th>Banka (MERCHANT_ID)</th>
+                <th>Kripto novčanik</th>
                 <th>Registrovan</th>
               </tr>
             </thead>
@@ -82,6 +84,16 @@ export function AdminPage() {
                     {m.acquirerMerchantId && <code>{m.acquirerMerchantId}</code>}{' '}
                     <button className="secondary small" onClick={() => setAcquirerFor(m)}>
                       {m.acquirerMerchantId ? 'Izmeni' : 'Poveži'}
+                    </button>
+                  </td>
+                  <td>
+                    {m.cryptoWalletAddress && (
+                      <code title={m.cryptoWalletAddress}>
+                        {m.cryptoWalletAddress.slice(0, 6)}…{m.cryptoWalletAddress.slice(-4)}
+                      </code>
+                    )}{' '}
+                    <button className="secondary small" onClick={() => setWalletFor(m)}>
+                      {m.cryptoWalletAddress ? 'Izmeni' : 'Poveži'}
                     </button>
                   </td>
                   <td>{new Date(m.createdAt).toLocaleDateString('sr-RS')}</td>
@@ -113,6 +125,19 @@ export function AdminPage() {
             onCancel={() => setAcquirerFor(null)}
             onSaved={() => {
               setAcquirerFor(null)
+              load()
+            }}
+          />
+        </Modal>
+      )}
+
+      {walletFor && (
+        <Modal title="Kripto novčanik" onClose={() => setWalletFor(null)}>
+          <WalletForm
+            merchant={walletFor}
+            onCancel={() => setWalletFor(null)}
+            onSaved={() => {
+              setWalletFor(null)
               load()
             }}
           />
@@ -171,6 +196,56 @@ function AcquirerForm({ merchant, onCancel, onSaved }: { merchant: Merchant; onC
       <label className="field">
         <span className="label">MERCHANT_ID u banci</span>
         <input required maxLength={32} placeholder="npr. ACQ-1001" value={value} onChange={e => setValue(e.target.value)} />
+      </label>
+      <div className="actions">
+        <button type="button" className="secondary" onClick={onCancel}>
+          Otkaži
+        </button>
+        <button type="submit" disabled={saving}>
+          {saving ? 'Čuvanje...' : 'Sačuvaj'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** Javna Ethereum adresa na koju klijent prima uplate; privatni ključ se nikad ne unosi. */
+function WalletForm({ merchant, onCancel, onSaved }: { merchant: Merchant; onCancel: () => void; onSaved: () => void }) {
+  const [value, setValue] = useState(merchant.cryptoWalletAddress ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      await adminApi.setCryptoWallet(merchant.id, value.trim())
+      onSaved()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <p className="muted">
+        Javna adresa novčanika na koji <strong>{merchant.name}</strong> prima ETH (mreža Sepolia). Nikada ne unosite
+        privatni ključ ni tajnu frazu.
+      </p>
+      <Alert kind="error" message={error} />
+      <label className="field">
+        <span className="label">Adresa novčanika</span>
+        <input
+          required
+          pattern="\s*0x[0-9a-fA-F]{40}\s*"
+          title="0x i 40 heksadecimalnih znakova"
+          placeholder="0x..."
+          value={value}
+          onChange={e => setValue(e.target.value)}
+        />
       </label>
       <div className="actions">
         <button type="button" className="secondary" onClick={onCancel}>

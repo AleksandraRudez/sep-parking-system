@@ -183,3 +183,15 @@ Lokalni test nalozi za demo aplikaciju:
 | `marko` | `marko123` | Dodatni test nalog |
 
 Ovi nalozi su isključivo za lokalni simulator. Ne koristite stvarne bankarske podatke.
+
+## Plaćanje kriptovalutom
+
+Plaća se test ETH-om (nema stvarnu vrednost) na mreži Sepolia. Kurs se uzima sa Coinbase API-ja, a mreža čita preko javnih čvorova; za oba nije potreban nalog ni API ključ. Podešavanja su u `psp.crypto`.
+
+1. U MetaMask-u napraviti dva naloga, npr. **Kupac** i **Parking**, i uključiti mrežu Sepolia.
+2. Na nalog **Kupac** sa nekog Sepolia faucet-a uplatiti test ETH.
+3. U PSP Dashboard-u kao super admin, u koloni **Kripto novčanik**, kliknuti **Poveži** i upisati javnu adresu naloga **Parking**.
+4. Prijaviti se kao klijent i aktivirati način plaćanja **Kriptovaluta**.
+5. U parkingu započeti kupovinu, izabrati **Kriptovaluta** i platiti iz MetaMask-a nalogom **Kupac**. Sesija postaje aktivna posle 3 potvrde mreže.
+
+Privatni ključ i tajna fraza se ne upisuju nigde u sistem.

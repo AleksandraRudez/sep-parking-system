@@ -14,12 +14,13 @@ public record MerchantResponse(
         String email,
         MerchantUrls urls,
         String acquirerMerchantId,
+        String cryptoWalletAddress,
         boolean active,
         Instant createdAt,
         List<String> activePaymentMethods) {
 
     public static MerchantResponse of(Merchant m, List<String> activePaymentMethods) {
         return new MerchantResponse(m.getId(), m.getMerchantId(), m.getName(), m.getEmail(), m.getUrls(),
-                m.getAcquirerMerchantId(), m.isActive(), m.getCreatedAt(), activePaymentMethods);
+                m.getAcquirerMerchantId(), m.getCryptoWalletAddress(), m.isActive(), m.getCreatedAt(), activePaymentMethods);
     }
 }

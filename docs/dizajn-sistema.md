@@ -9,7 +9,7 @@ Sistem čini šest aplikacija. Svaki servis ima svoju bazu: PSP, banka i parking
 | Komponenta | Tehnologija · port | Baza | Odgovornost | Student |
 |---|---|---|---|---|
 | **Parking Service** | Spring Boot · `8071` | `parking` | Korisnici, vozila, zone i cenovnik, obračun cene, parking sesija. Klijent (prodavac) PSP-a. | S3 |
-| **PSP Core** | Spring Boot · `8081` | `psp` | Klijenti, pretplate na načine plaćanja, PSP transakcije, stranica za izbor načina plaćanja, plugin-ovi (CARD, QR), webhook prema prodavcu. | S1 S2 |
+| **PSP Core** | Spring Boot · `8081` | `psp` | Klijenti, pretplate na načine plaćanja, PSP transakcije, stranica za izbor načina plaćanja, plugin-ovi (CARD, QR, CRYPTO), webhook prema prodavcu. | S1 S2 S3 |
 | **PSP Dashboard** | React + TS · `5173` | — | Administratorski portal (registracija klijenata) i klijentski portal (metode plaćanja, URL-ovi, API ključ). | S1 |
 | **Keycloak** | Keycloak 26 · `8180` | `keycloak` | Prijava super admina i klijenata u Dashboard, obavezna promena lozinke pri prvoj prijavi. | S1 |
 | **Acquirer banka** | Spring Boot · `8090` | `bank` | Računi, kartice, forma za plaćanje karticom (PAYMENT_URL), rezervacija sredstava, IPS QR nalozi. | S2 S3 |
@@ -37,11 +37,13 @@ flowchart LR
     CORE["PSP Core :8081<br/>PaymentService + PluginRegistry"]
     CARD["CARD plugin"]
     QR["QR plugin"]
-    FUT["PayPal / Crypto<br/>(KO)"]
+    CRY["CRYPTO plugin"]
+    FUT["PayPal<br/>(KO)"]
     PSPDB[("psp DB")]
     KC["Keycloak :8180"]
     CORE --- CARD
     CORE --- QR
+    CORE --- CRY
     CORE -.- FUT
     CORE --- PSPDB
   end
@@ -66,6 +68,8 @@ flowchart LR
   DASH -->|"prijava"| KC
   CORE -->|"Admin API, kreiranje klijenta"| KC
   MOB -->|"sesija + CSRF"| BS
+  CRY -->|"JSON-RPC, samo čitanje"| ETH["Ethereum Sepolia<br/>(javni čvorovi)"]
+  CRY -->|"kurs ETH"| RATE["Coinbase API"]
   K -.->|"redirect: izbor metode"| CORE
   K -.->|"redirect: PAYMENT_URL"| BS
 ```
@@ -201,6 +205,48 @@ sequenceDiagram
   K->>PSP: GET /checkout/return/qr, PSP proverava status i preusmerava prodavcu
 ```
 
+## Dijagram sekvenci: plaćanje kriptovalutom
+
+Kupac plaća test ETH-om na mreži Sepolia, direktno na novčanik prodavca. PSP samo čita mrežu: nema privatni ključ i ne može da pomera novac.
+
+```mermaid
+sequenceDiagram
+  actor K as Kupac (browser)
+  participant M as MetaMask
+  participant PSP as PSP Core
+  participant C as Coinbase API
+  participant E as Ethereum Sepolia
+  participant P as Parking Service
+  K->>PSP: POST /checkout/id, method=CRYPTO
+  PSP->>C: trenutni kurs ETH u valuti naloga
+  PSP->>E: broj poslednjeg bloka
+  PSP->>PSP: jedinstven iznos u wei, kurs i novčanik se zaključavaju
+  PSP-->>K: stranica sa iznosom, adresom i QR kodom
+  K->>M: "Plati preko MetaMask-a"
+  M->>E: potpisana transakcija
+  loop na 5 s
+    PSP->>E: blokovi sa bar 3 potvrde, redom
+  end
+  PSP->>PSP: isti primalac i tačan iznos, transakcija uspela: CONFIRMED, tx_hash
+  PSP-)P: webhook SUCCESS, GLOBAL_TRANSACTION_ID = tx_hash
+  P->>P: sesija ACTIVE
+  K->>PSP: GET /checkout/return/crypto, redirect na SUCCESS_URL
+```
+
+- **Kako se uplata povezuje sa nalogom:** prenos ETH-a ne nosi broj naloga. Zato PSP ceni dodaje nasumičan, novčano zanemarljiv ostatak (poslednjih 8 od 18 decimala), pa je iznos jedinstven za novčanik.
+- **Ne veruje se browseru:** hash koji MetaMask vrati služi samo za prikaz. Ishod određuje ono što je upisano na mreži.
+- **Potvrde:** čitaju se samo blokovi sa bar 3 potvrde, da privremena grana mreže ne bi aktivirala parking.
+- **Istek:** plaćanje ističe kada vreme bloka pređe rok za više od 2 min, a ne po satu PSP-a. Dok mreža nije dostupna, ništa se ne proglašava neuspelim.
+
+| Specijalni slučaj | Ponašanje kod kripto plaćanja |
+|---|---|
+| 1. Promena iznosa | Uplata drugačijeg iznosa, makar za 1 wei, ne aktivira parking. |
+| 2. Nedostupni servisi | Sledeći blok za pregled je u bazi, pa PSP posle pada nastavlja gde je stao. Ako jedan čvor ne radi, koristi se drugi. Bez svežeg kursa plaćanje se ne pokreće. |
+| 5. Kašnjenje potvrde | Uplata se nalazi i kada kupac zatvori stranicu. |
+| 8. Konkurentno plaćanje | Istovremene uplate na isti novčanik razlikuju se po iznosu. Dvostruko trošenje sa istog računa sprečava sama mreža. |
+
+Ograničenje: pogrešan iznos, druga uplata za isti nalog i uplata posle roka ostaju u novčaniku prodavca i vraćaju se ručno.
+
 ## Specijalni slučajevi 2, 5 i 8
 
 ### 2. Jedan ili više servisa nisu dostupni
@@ -302,6 +348,17 @@ erDiagram
   MERCHANT ||--o{ MERCHANT_SUBSCRIPTION : "pretplaćen"
   PAYMENT_METHOD ||--o{ MERCHANT_SUBSCRIPTION : "metoda"
   MERCHANT ||--o{ PAYMENT_TRANSACTION : "ima"
+  PAYMENT_TRANSACTION ||--o| CRYPTO_PAYMENT : "kripto deo"
+  CRYPTO_PAYMENT {
+    uuid transaction_id PK "FK"
+    string wallet_address "UK sa amount_wei"
+    numeric amount_wei
+    numeric rate
+    string status "WAITING, CONFIRMED, EXPIRED"
+    bigint next_block
+    string tx_hash UK
+    string payer_address
+  }
   MERCHANT {
     uuid id PK
     string merchant_id UK "MERCHANT_ID, tabela 1"
@@ -312,6 +369,7 @@ erDiagram
     string error_url
     string webhook_url
     string acquirer_merchant_id "MERCHANT_ID, tabela 2"
+    string crypto_wallet_address "javna Ethereum adresa"
     string keycloak_user_id UK
     boolean active
   }
@@ -457,6 +515,7 @@ erDiagram
 | `STAN` + `PSP_TIMESTAMP` | PSP | payment_transaction, payment_session | Uz MERCHANT_ID banke jednoznačno određuju transakciju, pa PSP može da pita banku za status i kada nije dobio odgovor. |
 | `PAYMENT_ID` | Banka | payment_session.id, payment_transaction.external_payment_id | Jedna forma za jednu transakciju; banka po njemu vraća kupca na PSP. |
 | `GLOBAL_TRANSACTION_ID` | Banka | payment_session, payment_transaction | Dokaz uspešne rezervacije; prodavac ga dobija kroz webhook i status API. |
+| Hash kripto transakcije | Ethereum mreža | crypto_payment.tx_hash, a kao `GLOBAL_TRANSACTION_ID` i u payment_transaction i parking_sessions | Dokaz uplate koji svako može da proveri na Etherscan-u. |
 | `MERCHANT_ID` (tabela 1) i `ACQ-…` (tabela 2) | PSP / banka | merchant.merchant_id, merchant.acquirer_merchant_id | Dva različita ID-ja, kako specifikacija traži: jedan za prodavca prema PSP-u, drugi za PSP prema banci. |
 
 ## Razmena podataka iz tabela 1 i 2

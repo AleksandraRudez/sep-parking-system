@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="sr" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plaćanje kriptovalutom</title>
+  <link rel="stylesheet" th:href="@{/checkout/assets/checkout.css}">
+</head>
+<body>
+<main class="card" id="crypto"
+      th:data-id="${payment.id}" th:data-to="${payment.walletAddress}" th:data-value="${amountHex}"
+      th:data-chain-id="${chainIdHex}" th:data-network="${network.networkName}" th:data-rpc="${network.rpcUrls[0]}"
+      th:data-explorer="${network.explorerUrl}" th:data-expires-at="${payment.expiresAt.toEpochMilli()}"
+      th:data-confirmations="${network.confirmations}">
+  <div class="brand">PSP · Sigurno plaćanje</div>
+  <h1>Plaćanje kriptovalutom</h1>
+
+  <div class="summary">
+    <div class="row"><span class="label">Prodavac</span><span th:text="${checkout.merchantName}">Parking</span></div>
+    <div class="row"><span class="label">Iznos</span>
+      <span class="amount" th:text="${#numbers.formatDecimal(checkout.amount, 1, 'POINT', 2, 'COMMA')} + ' ' + ${checkout.currency}">200,00 RSD</span>
+    </div>
+    <div class="row"><span class="label">Kurs</span>
+      <span th:text="|1 ETH = ${#numbers.formatDecimal(payment.rate, 1, 'POINT', 2, 'COMMA')} ${checkout.currency}|"></span>
+    </div>
+    <div class="row"><span class="label">Mreža</span><span th:text="${network.networkName}">Sepolia</span></div>
+    <div class="row"><span class="label">Preostalo vreme</span><strong id="countdown">–</strong></div>
+  </div>
+
+  <div id="pay">
+    <button class="primary" id="metamask" type="button">Plati preko MetaMask-a</button>
+    <p class="message center">ili skenirajte novčanikom na telefonu</p>
+    <img class="qr" th:src="@{/checkout/crypto/{id}/qr.png(id=${payment.id})}" width="240" height="240" alt="QR kod za plaćanje">
+
+    <div class="copy"><span class="label">Tačan iznos (ETH)</span>
+      <code id="amount" th:text="${payment.amountEth()}"></code>
+      <button type="button" data-copy="amount">Kopiraj</button></div>
+    <div class="copy"><span class="label">Adresa primaoca</span>
+      <code id="address" th:text="${payment.walletAddress}"></code>
+      <button type="button" data-copy="address">Kopiraj</button></div>
+    <p class="warning">Pošaljite tačno ovaj iznos, i to samo jednom. Uplata se prepoznaje po iznosu, pa drugačiji iznos
+      neće biti povezan sa vašim nalogom.</p>
+  </div>
+
+  <p class="message" id="state" role="status">Čeka se uplata...</p>
+</main>
+<script th:src="@{/checkout/assets/crypto.js}" defer></script>
+</body>
+</html>

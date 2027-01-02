@@ -119,6 +119,17 @@ public class MerchantService {
         return MerchantResponse.of(merchant, subscriptionService.activeCodes(merchant.getId()));
     }
 
+    /** Super admin upisuje novcanik klijenta. Vec zapoceta placanja ostaju vezana za novcanik koji je kupcu prikazan. */
+    @Transactional
+    public MerchantResponse changeCryptoWallet(UUID id, String address) {
+        Merchant merchant = merchants.findById(id)
+                .orElseThrow(() -> BusinessException.notFound("Klijent ne postoji"));
+        log.info("Novcanik klijenta {} promenjen: {} -> {}", merchant.getMerchantId(),
+                merchant.getCryptoWalletAddress(), address);
+        merchant.changeCryptoWalletAddress(address);
+        return MerchantResponse.of(merchant, subscriptionService.activeCodes(merchant.getId()));
+    }
+
     /** Generise novi API kljuc; stari odmah prestaje da vazi. */
     @Transactional
     public ApiKeyResponse rotateApiKey(String keycloakUserId) {

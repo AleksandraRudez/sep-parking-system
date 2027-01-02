@@ -74,7 +74,7 @@ public class ParkingSession {
     private Instant expiresAt;
 
     /** ID transakcije koji je dodelio servis za placanje (banka), dobijen od PSP-a. */
-    @Column(name = "global_transaction_id", length = 64)
+    @Column(name = "global_transaction_id", length = 100)
     private String globalTransactionId;
 
     protected ParkingSession() {

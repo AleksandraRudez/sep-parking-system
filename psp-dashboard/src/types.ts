@@ -12,6 +12,7 @@ export interface Merchant {
   email: string
   urls: MerchantUrls
   acquirerMerchantId: string | null
+  cryptoWalletAddress: string | null
   active: boolean
   createdAt: string
   activePaymentMethods: string[]
