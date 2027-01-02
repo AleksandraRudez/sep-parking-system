@@ -55,6 +55,8 @@ public class PaymentStatusPoller {
                 log.debug("PSP jos nema transakciju za nalog {}", orderId);
                 if (ParkingExtension.isExtensionOrder(orderId)) {
                     extensions.abandonIfNeverStarted(orderId);
+                } else {
+                    sessions.abandonIfNeverStarted(orderId);
                 }
             } catch (RuntimeException e) {
                 log.warn("Provera statusa naloga {} nije uspela: {}", orderId, e.getMessage());

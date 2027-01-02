@@ -129,6 +129,13 @@ public class ParkingSession {
         return true;
     }
 
+    /** PSP ne zna za ovaj nalog, dakle placanje nije ni pokrenuto; nalog se zatvara da vozilo ne ostane zauzeto. */
+    public void abandon() {
+        if (status == ParkingSessionStatus.WAITING_FOR_PAYMENT && pspPaymentId == null) {
+            status = ParkingSessionStatus.PAYMENT_FAILED;
+        }
+    }
+
     /**
      * Dodaje placeno vreme na dosadasnji istek. Sesija koja je istekla dok se produzenje placalo ponovo
      * postaje aktivna.

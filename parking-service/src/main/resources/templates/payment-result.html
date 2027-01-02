@@ -3,6 +3,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- Dok ishod ne stigne, stranica sama ponovo proverava status -->
+    <meta http-equiv="refresh" content="5"
+          th:if="${(parkingSession != null and parkingSession.status.name() == 'WAITING_FOR_PAYMENT')
+                   or (extension != null and extension.status.name() == 'WAITING_FOR_PAYMENT')}">
     <title>Rezultat plaćanja | Parking</title>
     <link rel="stylesheet" th:href="@{/assets/parking.css}">
 </head>

@@ -156,12 +156,8 @@ public class QrPaymentService {
 
     private void expireIfNecessary(PaymentSession session) {
         if (session.getStatus() == PaymentSessionStatus.CREATED && !clock.instant().isBefore(session.getExpiresAt())) {
-            tx.executeWithoutResult(status -> sessions.findById(session.getId()).ifPresent(current -> {
-                if (current.getStatus() == PaymentSessionStatus.CREATED
-                        && !clock.instant().isBefore(current.getExpiresAt())) {
-                    current.expire(clock.instant());
-                }
-            }));
+            // UPDATE sa uslovom: istek ne sme da pregazi placanje koje je kupac potvrdio u istom trenutku
+            tx.executeWithoutResult(status -> sessions.expireIfUnused(session.getId(), clock.instant()));
         }
     }
 

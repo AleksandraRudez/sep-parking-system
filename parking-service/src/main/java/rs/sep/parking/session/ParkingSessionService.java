@@ -4,6 +4,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import rs.sep.parking.account.ParkingAccount;
 import rs.sep.parking.account.ParkingAccountRepository;
 import rs.sep.parking.payment.PspClient;
@@ -28,21 +29,27 @@ public class ParkingSessionService {
     private static final Collection<ParkingSessionStatus> UNAVAILABLE_VEHICLE_STATUSES =
             List.of(ParkingSessionStatus.WAITING_FOR_PAYMENT, ParkingSessionStatus.ACTIVE);
 
+    /** Koliko se ceka pre zatvaranja naloga za koji PSP ne zna (isto pravilo kao za produzenje). */
+    private static final Duration ABANDON_AFTER = Duration.ofMinutes(2);
+
     private final ParkingAccountRepository accounts;
     private final ParkingVehicleRepository vehicles;
     private final ParkingZoneRepository zones;
     private final ParkingSessionRepository sessions;
     private final ParkingExtensionRepository extensions;
+    private final TransactionTemplate tx;
     private final Clock clock;
 
     public ParkingSessionService(ParkingAccountRepository accounts, ParkingVehicleRepository vehicles,
                                  ParkingZoneRepository zones, ParkingSessionRepository sessions,
-                                 ParkingExtensionRepository extensions, Clock clock) {
+                                 ParkingExtensionRepository extensions, TransactionTemplate tx,
+                                 Clock clock) {
         this.accounts = accounts;
         this.vehicles = vehicles;
         this.zones = zones;
         this.sessions = sessions;
         this.extensions = extensions;
+        this.tx = tx;
         this.clock = clock;
     }
 
@@ -94,7 +101,10 @@ public class ParkingSessionService {
         return ParkingPricing.calculate(zone, durationMinutes);
     }
 
-    @Transactional
+    /**
+     * PSP se poziva van transakcije baze. Red se zatim zakljucava i menja samo ako nalog i dalje ceka uplatu, pa
+     * inicijalizacija ne moze da pregazi ishod koji je u medjuvremenu stigao webhook-om ili proverom statusa.
+     */
     public ParkingSession initializePayment(UUID sessionId, String email, PspClient psp) {
         ParkingSession session = sessions.findByIdAndAccountEmail(sessionId, email)
                 .orElseThrow(() -> new IllegalArgumentException("Parking nalog nije pronađen."));
@@ -102,8 +112,24 @@ public class ParkingSessionService {
             throw new IllegalArgumentException("Plaćanje za ovaj parking nalog više nije moguće.");
         }
         PspClient.InitResponse response = psp.initialize(session);
-        session.paymentInitialized(UUID.fromString(response.paymentId()), response.paymentUrl());
-        return session;
+        return tx.execute(status -> {
+            ParkingSession locked = sessions.findByIdForUpdate(sessionId).orElseThrow();
+            if (locked.getStatus() != ParkingSessionStatus.WAITING_FOR_PAYMENT) {
+                throw new IllegalArgumentException("Plaćanje za ovaj parking nalog više nije moguće.");
+            }
+            locked.paymentInitialized(UUID.fromString(response.paymentId()), response.paymentUrl());
+            return locked;
+        });
+    }
+
+    /** PSP ne zna za ovaj nalog. Ako placanje ni posle nekog vremena nije pokrenuto, nalog se zatvara. */
+    @Transactional
+    public void abandonIfNeverStarted(String merchantOrderId) {
+        ParkingSession session = sessions.findByMerchantOrderIdForUpdate(merchantOrderId)
+                .orElseThrow(() -> new IllegalArgumentException("Parking nalog nije pronađen."));
+        if (session.getCreatedAt().plus(ABANDON_AFTER).isBefore(clock.instant())) {
+            session.abandon();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -150,10 +176,10 @@ public class ParkingSessionService {
         return session.recordPayment(paymentStatus, globalTransactionId, clock.instant());
     }
 
-    /** Parking nalozi kojima je placanje pokrenuto pre vise od {@code olderThan}, a ishod jos nije stigao. */
+    /** Parking nalozi napravljeni pre vise od {@code olderThan} za koje ishod jos nije stigao. */
     @Transactional(readOnly = true)
     public List<String> ordersWaitingForPayment(Duration olderThan) {
-        return sessions.findOrderIdsWaitingForPaymentSince(clock.instant().minus(olderThan));
+        return sessions.findWaitingOrderIdsCreatedBefore(clock.instant().minus(olderThan));
     }
 
     @Transactional(readOnly = true)

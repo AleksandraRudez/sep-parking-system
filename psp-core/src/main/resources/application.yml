@@ -22,6 +22,16 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+  # Bez ovoga bi poziv servisa koji se "zaglavio" cekao neograniceno i zaustavio i zakazanu proveru statusa
+  http:
+    client:
+      connect-timeout: 3s
+      read-timeout: 5s
+  # Ponavljanje webhook-a i provera statusa ne cekaju jedno drugo (spor prodavac ne zaustavlja rekoncilijaciju)
+  task:
+    scheduling:
+      pool:
+        size: 4
   security:
     oauth2:
       resourceserver:

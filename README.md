@@ -156,6 +156,8 @@ Pouzdanost obaveštenja:
 - **Rekoncilijacija u PSP-u:** ako callback banke ne stigne, PSP na svakih 30 s sam pita banku za status plaćanja koja čekaju ishod.
 - **Outbox za webhook:** konačan status i zadatak „obavesti prodavca” (`webhook_status`) upisuju se u istoj transakciji baze. Webhook se ponavlja sa sve dužim razmakom (10 s, 20 s, 40 s, ...) do 8 pokušaja, dok prodavac ne odgovori 2xx.
 - **Provera u parkingu:** ako webhook ne stigne, parking na svakih 30 s sam pita PSP za status naloga koji čekaju uplatu i čuva `globalTransactionId`.
+- **Prekinuta obrada u banci:** plaćanje koje ostane u `PROCESSING` duže od 60 s banka zatvara kao `ERROR`, bez naplate, i javlja PSP-u.
+- **PSP nedostupan pri kupovini:** parking nalog ostaje sačuvan i može ponovo da se plati. Ako PSP za njega ne zna ni posle 2 min, nalog se zatvara i vozilo je slobodno.
 - **Zastupanje:** banka prihvata zahtev samo od PSP-a koji zastupa prodavca (`acquirer_merchant.psp_id`, PSP šalje `pspId`).
 
 OpenAPI specifikacije: [docs/openapi/acquirer-api.yaml](docs/openapi/acquirer-api.yaml) (PSP ↔ banka, ugovor CARD i QR plug-ina) i [docs/openapi/psp-merchant-api.yaml](docs/openapi/psp-merchant-api.yaml) (prodavac ↔ PSP, webhook).

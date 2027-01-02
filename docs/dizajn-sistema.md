@@ -201,6 +201,58 @@ sequenceDiagram
   K->>PSP: GET /checkout/return/qr, PSP proverava status i preusmerava prodavcu
 ```
 
+## Specijalni slučajevi 2, 5 i 8
+
+### 2. Jedan ili više servisa nisu dostupni
+
+Pravilo: servis koji ne zna ishod nikad ga ne nagađa, nego pita sledeći servis u lancu (parking → PSP → banka). Svi pozivi između servisa imaju rok (povezivanje 3 s, odgovor 5 s, parking 10 s).
+
+| Šta nije dostupno | Šta se dešava | Ko rešava |
+|---|---|---|
+| PSP, u trenutku kupovine | Nalog ostaje `WAITING_FOR_PAYMENT`, a „Plati” ga ponovo pokreće. Ako PSP po povratku ne zna za nalog stariji od 2 min, nalog se zatvara i vozilo je slobodno. | Parking, provera na 30 s |
+| PSP, dok kupac plaća u banci | Callback banke propada, a PSP po povratku sam pita banku (`MERCHANT_ID` + `STAN` + `PSP_TIMESTAMP`). | PSP, rekoncilijacija na 30 s |
+| Banka, pri izboru načina plaćanja | Transakcija dobija `ERROR`. Kupac nije dobio formu, pa novac nije mogao da bude naplaćen. | PSP |
+| Banka padne usred obrade | Plaćanje ostaje u `PROCESSING`. Posle 60 s banka ga zatvara kao `ERROR` i javlja PSP-u. Rezervacija i `SUCCESS` se upisuju u istoj transakciji baze, pa `PROCESSING` znači da novac nije rezervisan. | Banka, zakazani posao na 30 s |
+| Parking | Webhook se ponavlja iz outbox-a (do 8 puta), a parking po povratku i sam proverava status. | PSP i parking |
+
+### 5. Kašnjenje potvrde
+
+Redirect kupca ne aktivira sesiju. Ishod stiže na tri načina: webhook-om, proverom na 30 s ili proverom kada kupac otvori stranicu rezultata (osvežava se na 5 s dok se čeka). Sva tri upisuju ishod istim kodom, pod zaključanim redom, pa se primenjuje samo prvi.
+
+- Dok potvrda ne stigne, nalog čeka. Nedostupan PSP nije razlog da se zatvori.
+- Parking počinje od trenutka potvrde, pa kupac zbog kašnjenja ne gubi plaćeno vreme.
+
+```mermaid
+sequenceDiagram
+  actor K as Kupac
+  participant P as Parking Service
+  participant PSP as PSP Core
+  participant B as Acquirer banka
+  K->>B: plaćanje, zatim zatvara browser
+  B->>B: SUCCESS, sredstva rezervisana
+  B--xPSP: callback (PSP ne radi)
+  loop na 30 s
+    P--xPSP: provera statusa (PSP ne radi), nalog i dalje čeka
+  end
+  Note over PSP: PSP ponovo radi
+  PSP->>B: status po MERCHANT_ID + STAN + PSP_TIMESTAMP
+  B-->>PSP: SUCCESS, GLOBAL_TRANSACTION_ID
+  PSP--xP: webhook (ne stiže)
+  P->>PSP: GET /api/v1/payments?merchantOrderId
+  PSP-->>P: SUCCESS
+  P->>P: sesija ACTIVE, početak = vreme potvrde
+```
+
+### 8. Konkurentno plaćanje na isti ili sa istog računa
+
+- **Sa istog računa:** stanje se proverava i umanjuje jednim upitom: `UPDATE ... SET available_balance = available_balance - :iznos WHERE id = :id AND available_balance >= :iznos`. PostgreSQL zaključava red, pa sledeće plaćanje vidi već umanjeno stanje. Ako novca nema, upit menja 0 redova i plaćanje se odbija. Dodatna zaštita je `CHECK (available_balance >= 0)`.
+- **Na isti račun:** kod QR plaćanja prodavcu se dodaje iznos takođe jednim upitom (`available_balance + :iznos`), pa se nijedna uplata ne gubi. Zaduženje i odobrenje su u istoj transakciji baze. Kod kartice se sredstva samo rezervišu kod kupca, jer clearing i settlement nisu deo zadatka.
+- **Ista forma ili QR kod:** prelaz `CREATED → PROCESSING` uspeva samo jednom. I istek forme je `UPDATE` sa uslovom na status, pa ne može da pregazi plaćanje koje je u toku.
+
+Zašto ne optimističko zaključavanje: kod mnogo plaćanja sa istog računa većina bi pala na proveri verzije i morala da se ponavlja. Ovde plaćanja kratko čekaju jedno drugo i svako dobija ishod iz prvog pokušaja.
+
+Dokaz je `ConcurrentPaymentTest` (pravi PostgreSQL preko Testcontainers-a, potreban Docker): od 40 istovremenih plaćanja od 100 RSD sa računa na kome je 500 RSD uspe tačno 5.
+
 ## Životni ciklus statusa
 
 Svaki servis vodi svoj status. Konačni statusi se ne menjaju: kada je transakcija jednom SUCCESS ili FAILED, ponovljeno obaveštenje više ne može da je promeni.
